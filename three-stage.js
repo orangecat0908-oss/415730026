@@ -4,31 +4,31 @@ const ThreeStage = (() => {
   let catGroup, leftLeg, rightLeg, leftArm, rightArm;
 
   let darkMageGroup = null;
+  let darkMageLight = null;
+  let mageFalling = false;
+  let mageFallProgress = 0;
+  let mageHitFlashFrames = 0;
   const playerShots = [];
   const enemyShots = [];
   const fogShots = [];
 
-  const npcData = [], students = [], colliders = [], boxColliders = [], floatingBooks = [];
-  const worldBounds = 96, playerRadius = 0.78, playerWorld = { x: 0, z: 11.5 };
+  const npcData = [], cabinData = [], cabinZones = [], students = [], colliders = [], boxColliders = [], floatingBooks = [];
+  const worldBounds = 80, playerRadius = 0.78, playerWorld = { x: 0, z: 11.5 };
   let movePhase = 0, endingMode = null;
 
-  // 全部避開主幹道 (x=0 或 z=0)，並補滿四個角落
+  const WARM_YELLOW_BG = 0xfde68a;
+
   const BUILDINGS = [
     { x: -28, z: -32, w: 12, d: 10, h: 6.8, wall: 0xfef3c7, roof: 0x7c3aed },
     { x: 28,  z: -32, w: 12, d: 10, h: 7.0, wall: 0xdbeafe, roof: 0x2563eb },
     { x: -28, z: 32,  w: 12, d: 10, h: 6.6, wall: 0xfce7f3, roof: 0xdb2777 },
     { x: 28,  z: 32,  w: 12, d: 10, h: 6.9, wall: 0xdcfce7, roof: 0x059669 },
-    { x: -28, z: -62, w: 14, d: 9,  h: 8.2, wall: 0xfde68a, roof: 0xb45309 },
-    { x: 28,  z: -62, w: 14, d: 9,  h: 8.2, wall: 0xe0e7ff, roof: 0x4338ca },
-    { x: -28, z: 62,  w: 14, d: 9,  h: 7.5, wall: 0xe0f2fe, roof: 0x0284c7 },
-    { x: 28,  z: 62,  w: 14, d: 9,  h: 7.5, wall: 0xfef3c7, roof: 0xd97706 },
-    { x: -60, z: -24, w: 10, d: 12, h: 6.2, wall: 0xede9fe, roof: 0x6d28d9 },
-    { x: 60,  z: 24,  w: 10, d: 12, h: 6.2, wall: 0xffedd5, roof: 0xea580c },
-    // 四角地標建築（不再留白）
-    { x: -74, z: -74, w: 15, d: 13, h: 8.8, wall: 0xfef9c3, roof: 0xca8a04 },
-    { x: 74,  z: -74, w: 15, d: 13, h: 8.8, wall: 0xf3e8ff, roof: 0x9333ea },
-    { x: -74, z: 74,  w: 15, d: 13, h: 8.8, wall: 0xccfbf1, roof: 0x0d9488 },
-    { x: 74,  z: 74,  w: 15, d: 13, h: 8.8, wall: 0xffe4e6, roof: 0xe11d48 }
+    { x: -28, z: -60, w: 13, d: 9,  h: 8.2, wall: 0xfde68a, roof: 0xb45309 },
+    { x: 28,  z: -60, w: 13, d: 9,  h: 8.2, wall: 0xe0e7ff, roof: 0x4338ca },
+    { x: -28, z: 58,  w: 13, d: 9,  h: 7.5, wall: 0xe0f2fe, roof: 0x0284c7 },
+    { x: 28,  z: 58,  w: 13, d: 9,  h: 7.5, wall: 0xfef3c7, roof: 0xd97706 },
+    { x: -58, z: -24, w: 10, d: 12, h: 6.2, wall: 0xede9fe, roof: 0x6d28d9 },
+    { x: 58,  z: 24,  w: 10, d: 12, h: 6.2, wall: 0xffedd5, roof: 0xea580c }
   ];
 
   function addCollider(x, z, r) { colliders.push({ x, z, r }); }
@@ -86,15 +86,46 @@ const ThreeStage = (() => {
 
   function makeDarkMageRig() {
     const g = new THREE.Group();
-    const robe = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.7, 10), new THREE.MeshStandardMaterial({ color: 0x1e1b4b, emissive: 0x4c1d95 }));
-    robe.position.y = 1.35;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.52, 14, 14), new THREE.MeshStandardMaterial({ color: 0x312e81 }));
-    head.position.y = 2.85;
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
-    eye.position.set(0, 2.88, 0.46);
-    const hat = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.6, 8), new THREE.MeshStandardMaterial({ color: 0x090d1a }));
-    hat.position.y = 3.95;
-    g.add(robe, head, eye, hat);
+
+    const aura = new THREE.Mesh(
+      new THREE.RingGeometry(1.9, 2.6, 28),
+      new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide })
+    );
+    aura.rotation.x = -Math.PI / 2;
+    aura.position.y = 0.2;
+
+    const robeMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, emissive: 0x9333ea, emissiveIntensity: 0.8, roughness: 0.3 });
+    const robe = new THREE.Mesh(new THREE.ConeGeometry(2.05, 4.3, 12), robeMat);
+    robe.position.y = 2.15;
+
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.98, 16, 16),
+      new THREE.MeshStandardMaterial({ color: 0x312e81, emissive: 0x4f46e5, emissiveIntensity: 0.5 })
+    );
+    head.position.y = 4.45;
+
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+    eyeL.position.set(-0.34, 4.55, 0.84);
+    const eyeR = eyeL.clone();
+    eyeR.position.x = 0.34;
+
+    const hat = new THREE.Mesh(
+      new THREE.ConeGeometry(1.65, 2.9, 10),
+      new THREE.MeshStandardMaterial({ color: 0x1e1b4b, emissive: 0xe11d48, emissiveIntensity: 0.55 })
+    );
+    hat.position.y = 6.35;
+
+    const beacon = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.92),
+      new THREE.MeshBasicMaterial({ color: 0xfde047 })
+    );
+    beacon.position.y = 8.25;
+
+    g.add(aura, robe, head, eyeL, eyeR, hat, beacon);
+    g.scale.setScalar(1.35);
+    g.userData.aura = aura;
+    g.userData.beacon = beacon;
+    g.userData.robeMat = robeMat;
     return g;
   }
 
@@ -109,10 +140,110 @@ const ThreeStage = (() => {
     return new THREE.CanvasTexture(c);
   }
 
+  function rebuildCabinColliders() {
+    const baseBoxCount = BUILDINGS.length;
+    boxColliders.length = baseBoxCount;
+    cabinZones.length = 0;
+    colliders.length = colliders.filter((c) => !c._isCabinNpc).length;
+
+    cabinData.forEach((entry) => {
+      const wx = entry.group.position.x;
+      const wz = entry.group.position.z;
+
+      const wallBoxes = [
+        { minX: wx - 3.2, maxX: wx + 3.2, minZ: wz - 3.025, maxZ: wz - 2.575 },
+        { minX: wx - 3.225, maxX: wx - 2.775, minZ: wz - 2.9, maxZ: wz + 2.9 },
+        { minX: wx + 2.775, maxX: wx + 3.225, minZ: wz - 2.9, maxZ: wz + 2.9 },
+        { minX: wx - 3.125, maxX: wx - 1.775, minZ: wz + 2.575, maxZ: wz + 3.025 },
+        { minX: wx + 1.775, maxX: wx + 3.125, minZ: wz + 2.575, maxZ: wz + 3.025 }
+      ];
+      cabinZones.push(...wallBoxes);
+
+      if (entry.npcGroup) {
+        entry.npcGroup.position.set(wx, 0.75, wz - 1.1);
+        colliders.push({ x: wx, z: wz - 1.1, r: 0.85, _isCabinNpc: true });
+      }
+    });
+  }
+
+  function enforceQuestionerSpacing(minGap = 13) {
+    if (!Array.isArray(window.QUESTIONERS)) return;
+    const bound = worldBounds - 9;
+    const clearance = Math.max(12, minGap);
+    const cabinHalf = 4.6;
+
+    for (let iter = 0; iter < 48; iter++) {
+      QUESTIONERS.forEach((q) => {
+        if (!q.worldPos) return;
+        q.worldPos.x = Math.max(-bound, Math.min(bound, q.worldPos.x));
+        q.worldPos.z = Math.max(-bound, Math.min(bound, q.worldPos.z));
+
+        const dCenter = Math.hypot(q.worldPos.x, q.worldPos.z);
+        if (dCenter < 17.5) {
+          const nx = (q.worldPos.x || 1) / (dCenter || 1);
+          const nz = (q.worldPos.z || 0) / (dCenter || 1);
+          q.worldPos.x = nx * 17.5;
+          q.worldPos.z = nz * 17.5;
+        }
+        if (Math.abs(q.worldPos.x) < 7.6) q.worldPos.x = (q.worldPos.x >= 0 ? 1 : -1) * 8.0;
+        if (Math.abs(q.worldPos.z) < 7.6) q.worldPos.z = (q.worldPos.z >= 0 ? 1 : -1) * 8.0;
+
+        BUILDINGS.forEach((b) => {
+          const padX = b.w / 2 + cabinHalf + 2.4;
+          const padZ = b.d / 2 + cabinHalf + 2.4;
+          const dx = q.worldPos.x - b.x;
+          const dz = q.worldPos.z - b.z;
+          if (Math.abs(dx) < padX && Math.abs(dz) < padZ) {
+            const penX = padX - Math.abs(dx);
+            const penZ = padZ - Math.abs(dz);
+            if (penX < penZ) q.worldPos.x += (dx >= 0 ? 1 : -1) * penX;
+            else q.worldPos.z += (dz >= 0 ? 1 : -1) * penZ;
+          }
+        });
+      });
+
+      for (let i = 0; i < QUESTIONERS.length; i++) {
+        const a = QUESTIONERS[i]?.worldPos;
+        if (!a) continue;
+        for (let j = i + 1; j < QUESTIONERS.length; j++) {
+          const b = QUESTIONERS[j]?.worldPos;
+          if (!b) continue;
+          const dx = b.x - a.x, dz = b.z - a.z, dist = Math.hypot(dx, dz) || 0.001;
+          if (dist < clearance) {
+            const push = (clearance - dist) * 0.55;
+            const nx = dx / dist, nz = dz / dist;
+            a.x = Math.max(-bound, Math.min(bound, a.x - nx * push));
+            a.z = Math.max(-bound, Math.min(bound, a.z - nz * push));
+            b.x = Math.max(-bound, Math.min(bound, b.x + nx * push));
+            b.z = Math.max(-bound, Math.min(bound, b.z + nz * push));
+          }
+        }
+      }
+    }
+    syncQuestionerPositions();
+  }
+
+  function syncQuestionerPositions() {
+    if (!Array.isArray(window.QUESTIONERS)) return;
+    cabinData.forEach((entry, i) => {
+      const q = QUESTIONERS[i];
+      if (!q || !q.worldPos) return;
+      entry.group.position.set(q.worldPos.x, 0, q.worldPos.z);
+      entry.group.visible = true;
+    });
+    rebuildCabinColliders();
+  }
+
+  function hasCabinMesh(index) {
+    const entry = cabinData[index];
+    return Boolean(entry && entry.group && entry.group.parent === scene && entry.group.visible);
+  }
+
   function addCabinWithQuestioner(q, idx) {
     const cabin = new THREE.Group();
     const logMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: q.threeHex, roughness: 0.55 });
+    const roofHex = q.threeHex || 0xf97316;
+    const roofMat = new THREE.MeshStandardMaterial({ color: roofHex, roughness: 0.45, emissive: roofHex, emissiveIntensity: 0.16 });
 
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.2, 0.35), logMat); backWall.position.set(0, 1.6, -2.8);
     const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.2, 5.8), logMat); leftWall.position.set(-3.0, 1.6, 0);
@@ -120,27 +251,27 @@ const ThreeStage = (() => {
     const frontLeft = new THREE.Mesh(new THREE.BoxGeometry(1.3, 3.2, 0.35), logMat); frontLeft.position.set(-2.45, 1.6, 2.8);
     const frontRight = frontLeft.clone(); frontRight.position.x = 2.45;
     const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.65, 0.35), logMat); lintel.position.set(0, 2.88, 2.8);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(5.2, 2.3, 4), roofMat); roof.position.set(0, 4.35, 0); roof.rotation.y = Math.PI / 4;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(5.3, 2.4, 4), roofMat); roof.position.set(0, 4.35, 0); roof.rotation.y = Math.PI / 4;
+
+    const beacon = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.65),
+      new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: roofHex, emissiveIntensity: 0.65 })
+    );
+    beacon.position.set(0, 6.2, 0);
 
     const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.18, 1.0), new THREE.MeshStandardMaterial({ color: 0x78350f }));
     chairSeat.position.set(0, 0.75, -1.1);
-    cabin.add(backWall, leftWall, rightWall, frontLeft, frontRight, lintel, roof, chairSeat);
+    cabin.add(backWall, leftWall, rightWall, frontLeft, frontRight, lintel, roof, beacon, chairSeat);
     cabin.position.set(q.worldPos.x, 0, q.worldPos.z); scene.add(cabin);
 
     const wx = q.worldPos.x, wz = q.worldPos.z;
-    addBoxCollider(wx, wz - 2.8, 6.4, 0.45);
-    addBoxCollider(wx - 3.0, wz, 0.45, 5.8);
-    addBoxCollider(wx + 3.0, wz, 0.45, 5.8);
-    addBoxCollider(wx - 2.45, wz + 2.8, 1.35, 0.45);
-    addBoxCollider(wx + 2.45, wz + 2.8, 1.35, 0.45);
-
     const npc = new THREE.Group();
-    const robe = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.68, 1.05, 12), new THREE.MeshStandardMaterial({ color: q.threeHex })); robe.position.y = 0.55;
+    const robe = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.68, 1.05, 12), new THREE.MeshStandardMaterial({ color: roofHex })); robe.position.y = 0.55;
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 14), new THREE.MeshStandardMaterial({ color: 0xffe4c4 })); head.position.y = 1.42;
     const hat = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.85, 10), new THREE.MeshStandardMaterial({ color: 0xfde047 })); hat.position.y = 2.05;
     npc.add(robe, head, hat); npc.position.set(wx, 0.75, wz - 1.1); scene.add(npc);
     npcData.push({ group: npc, baseY: 0.75, idx, worldX: wx, worldZ: wz - 1.1 });
-    addCollider(wx, wz - 1.1, 0.85);
+    cabinData.push({ idx, group: cabin, npcGroup: npc, beacon });
   }
 
   function makeStudentRig(bodyHex) {
@@ -186,19 +317,21 @@ const ThreeStage = (() => {
 
   function init() {
     const container = document.getElementById('three-layer');
-    scene = new THREE.Scene(); scene.background = new THREE.Color(0xc4b5fd); scene.fog = new THREE.FogExp2(0xc4b5fd, 0.0046);
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(WARM_YELLOW_BG);
+    scene.fog = new THREE.FogExp2(WARM_YELLOW_BG, 0.0042);
     camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 480);
     renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight); renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     container.appendChild(renderer.domElement);
 
-    scene.add(new THREE.HemisphereLight(0xfffbeb, 0x6d28d9, 1.45));
+    scene.add(new THREE.HemisphereLight(0xfffbeb, 0xf59e0b, 1.45));
     const sun = new THREE.DirectionalLight(0xfef08a, 1.35); sun.position.set(45, 65, 35); scene.add(sun);
 
-    const lawn = new THREE.Mesh(new THREE.BoxGeometry(224, 1.0, 224), new THREE.MeshStandardMaterial({ color: 0x86efac, roughness: 0.88 })); lawn.position.y = -0.55; scene.add(lawn);
+    const lawn = new THREE.Mesh(new THREE.BoxGeometry(184, 1.0, 184), new THREE.MeshStandardMaterial({ color: 0x86efac, roughness: 0.88 })); lawn.position.y = -0.55; scene.add(lawn);
     const pathMat = new THREE.MeshStandardMaterial({ color: 0xf5d0fe, roughness: 0.6 });
-    const pNS = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 200), pathMat); pNS.rotation.x = -Math.PI / 2; pNS.position.y = 0.08;
-    const pEW = new THREE.Mesh(new THREE.PlaneGeometry(200, 6.2), pathMat); pEW.rotation.x = -Math.PI / 2; pEW.position.y = 0.08;
+    const pNS = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 164), pathMat); pNS.rotation.x = -Math.PI / 2; pNS.position.y = 0.08;
+    const pEW = new THREE.Mesh(new THREE.PlaneGeometry(164, 6.2), pathMat); pEW.rotation.x = -Math.PI / 2; pEW.position.y = 0.08;
     scene.add(pNS, pEW);
 
     const rollGroup = new THREE.Group();
@@ -243,29 +376,28 @@ const ThreeStage = (() => {
       bGroup.add(wall, roof, door); bGroup.position.set(b.x, 0, b.z); scene.add(bGroup); addBoxCollider(b.x, b.z, b.w, b.d);
     });
 
-    // 四角涼亭地標
-    addCornerPavilion(-86, -86, 0xfbbf24);
-    addCornerPavilion(86, -86, 0x38bdf8);
-    addCornerPavilion(-86, 86, 0x4ade80);
-    addCornerPavilion(86, 86, 0xf472b6);
+    addCornerPavilion(-72, -72, 0xfbbf24);
+    addCornerPavilion(72, -72, 0x38bdf8);
+    addCornerPavilion(-72, 72, 0x4ade80);
+    addCornerPavilion(72, 72, 0xf472b6);
 
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.65 });
-    for (let i = -102; i <= 102; i += 14.5) {
-      const nW = new THREE.Mesh(new THREE.BoxGeometry(12.8, 5.5, 2.0), wallMat); nW.position.set(i, 2.75, -104);
-      const sW = nW.clone(); sW.position.z = 104;
-      const wW = new THREE.Mesh(new THREE.BoxGeometry(2.0, 5.5, 12.8), wallMat); wW.position.set(-104, 2.75, i);
-      const eW = wW.clone(); eW.position.x = 104;
+    for (let i = -84; i <= 84; i += 16.8) {
+      const nW = new THREE.Mesh(new THREE.BoxGeometry(14.0, 5.5, 2.0), wallMat); nW.position.set(i, 2.75, -86);
+      const sW = nW.clone(); sW.position.z = 86;
+      const wW = new THREE.Mesh(new THREE.BoxGeometry(2.0, 5.5, 14.0), wallMat); wW.position.set(-86, 2.75, i);
+      const eW = wW.clone(); eW.position.x = 86;
       scene.add(nW, sW, wW, eW);
     }
 
-    for (let i = -84; i <= 84; i += 18) {
+    for (let i = -72; i <= 72; i += 18) {
       if (Math.abs(i) > 12) { addTree(i, -14, 1.15); addTree(i, 14, 1.1); addTree(-14, i, 1.05); addTree(14, i, 1.05); }
     }
 
     const bookColors = [0xf472b6, 0x38bdf8, 0xfde047, 0x4ade80];
     for (let i = 0; i < 48; i++) {
       const book = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.2, 1.4), new THREE.MeshStandardMaterial({ color: bookColors[i % bookColors.length], emissive: 0x3b0764 }));
-      const a = (i / 48) * Math.PI * 2, r = 24 + (i % 4) * 18;
+      const a = (i / 48) * Math.PI * 2, r = 20 + (i % 4) * 14;
       book.position.set(Math.cos(a) * r, 4.2 + (i % 3) * 1.1, Math.sin(a) * r);
       scene.add(book); floatingBooks.push({ mesh: book, angle: a, radius: r, baseY: book.position.y });
     }
@@ -273,6 +405,7 @@ const ThreeStage = (() => {
     playerGroup = makePlayerRig(); scene.add(playerGroup);
     catGroup = makeHintCat(); catGroup.position.set(-1.8, 0.55, 1.6); scene.add(catGroup);
     QUESTIONERS.forEach((q, i) => addCabinWithQuestioner(q, i));
+    enforceQuestionerSpacing(13);
 
     const studentColors = [0xf472b6, 0x60a5fa, 0xfbbf24, 0x34d399, 0xc084fc, 0xfb923c];
     for (let s = 0; s < 56; s++) {
@@ -304,29 +437,70 @@ const ThreeStage = (() => {
     if (accessoryHalo) accessoryHalo.visible = outfit.accessory === 'halo';
   }
 
-  function resolveEntityCollisions(pos, radius) {
-    pos.x = Math.max(-worldBounds, Math.min(worldBounds, pos.x));
-    pos.z = Math.max(-worldBounds, Math.min(worldBounds, pos.z));
-    for (const c of colliders) {
-      const dx = pos.x - c.x, dz = pos.z - c.z, dist = Math.hypot(dx, dz), minDist = radius + c.r;
-      if (dist < minDist && dist > 0.0001) { pos.x = c.x + (dx / dist) * minDist; pos.z = c.z + (dz / dist) * minDist; }
-    }
-    for (const b of boxColliders) {
-      const cx = Math.max(b.minX, Math.min(pos.x, b.maxX)), cz = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
+  function resolveBoxListCollisions(pos, radius, boxes) {
+    for (const b of boxes) {
+      const cx = Math.max(b.minX, Math.min(pos.x, b.maxX));
+      const cz = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
       const dx = pos.x - cx, dz = pos.z - cz, dist = Math.hypot(dx, dz);
       if (dist < radius) {
-        if (dist > 0.0001) { pos.x = cx + (dx / dist) * radius; pos.z = cz + (dz / dist) * radius; }
-        else pos.z = b.maxZ + radius;
+        if (dist > 0.0001) {
+          pos.x = cx + (dx / dist) * radius;
+          pos.z = cz + (dz / dist) * radius;
+        } else {
+          pos.z = b.maxZ + radius;
+        }
       }
     }
   }
 
+  function resolveStudentCabinCollisions(pos, radius = 0.55) {
+    const half = 3.35 + radius;
+    for (const entry of cabinData) {
+      const wx = entry.group.position.x;
+      const wz = entry.group.position.z;
+      const dx = pos.x - wx;
+      const dz = pos.z - wz;
+      if (Math.abs(dx) < half && Math.abs(dz) < half) {
+        const penX = half - Math.abs(dx);
+        const penZ = half - Math.abs(dz);
+        if (penX < penZ) {
+          pos.x += (dx >= 0 ? 1 : -1) * penX;
+        } else {
+          pos.z += (dz >= 0 ? 1 : -1) * penZ;
+        }
+      }
+    }
+  }
+
+  function resolveEntityCollisions(pos, radius, opts = {}) {
+    const { ignoreCabins = false, ignoreCabinNpcs = false } = opts;
+    pos.x = Math.max(-worldBounds, Math.min(worldBounds, pos.x));
+    pos.z = Math.max(-worldBounds, Math.min(worldBounds, pos.z));
+
+    for (const c of colliders) {
+      if (ignoreCabinNpcs && c._isCabinNpc) continue;
+      const dx = pos.x - c.x, dz = pos.z - c.z, dist = Math.hypot(dx, dz), minDist = radius + c.r;
+      if (dist < minDist && dist > 0.0001) {
+        pos.x = c.x + (dx / dist) * minDist;
+        pos.z = c.z + (dz / dist) * minDist;
+      }
+    }
+
+    resolveBoxListCollisions(pos, radius, boxColliders);
+    if (!ignoreCabins) {
+      resolveBoxListCollisions(pos, radius, cabinZones);
+    }
+  }
+
   function resolveCollisions(pos) {
-    resolveEntityCollisions(pos, playerRadius);
-    if (darkMageGroup) {
+    resolveEntityCollisions(pos, playerRadius, { ignoreCabins: true, ignoreCabinNpcs: true });
+    if (darkMageGroup && !mageFalling) {
       const dx = pos.x - darkMageGroup.position.x, dz = pos.z - darkMageGroup.position.z;
-      const dist = Math.hypot(dx, dz), minDist = playerRadius + 1.15;
-      if (dist < minDist && dist > 0.0001) { pos.x = darkMageGroup.position.x + (dx / dist) * minDist; pos.z = darkMageGroup.position.z + (dz / dist) * minDist; }
+      const dist = Math.hypot(dx, dz), minDist = playerRadius + 1.55;
+      if (dist < minDist && dist > 0.0001) {
+        pos.x = darkMageGroup.position.x + (dx / dist) * minDist;
+        pos.z = darkMageGroup.position.z + (dz / dist) * minDist;
+      }
     }
   }
 
@@ -347,14 +521,55 @@ const ThreeStage = (() => {
     clearDarkMage(); clearFogShots();
   }
 
+  function computeMageSpawnPos() {
+    const candidate = { x: playerWorld.x, z: playerWorld.z - 8.2 };
+    resolveEntityCollisions(candidate, 1.5);
+    if (Math.hypot(candidate.x - playerWorld.x, candidate.z - playerWorld.z) > 13) {
+      candidate.x = playerWorld.x;
+      candidate.z = Math.max(-worldBounds + 2, playerWorld.z - 6.0);
+    }
+    return candidate;
+  }
+
   function spawnDarkMage() {
-    clearDarkMage(); darkMageGroup = makeDarkMageRig();
-    const target = { x: playerWorld.x, z: playerWorld.z - 11 };
-    resolveEntityCollisions(target, 1.15); darkMageGroup.position.set(target.x, 0, target.z); scene.add(darkMageGroup);
+    clearDarkMage();
+    mageFalling = false;
+    mageFallProgress = 0;
+    mageHitFlashFrames = 0;
+    darkMageGroup = makeDarkMageRig();
+    const target = computeMageSpawnPos();
+    darkMageGroup.position.set(target.x, 0, target.z);
+    scene.add(darkMageGroup);
+
+    darkMageLight = new THREE.PointLight(0xf43f5e, 3.8, 28);
+    darkMageLight.position.set(target.x, 4.4, target.z + 1.5);
+    scene.add(darkMageLight);
+  }
+
+  function triggerMageHitFlash() {
+    mageHitFlashFrames = 14;
+    if (darkMageGroup?.userData?.robeMat) {
+      darkMageGroup.userData.robeMat.emissive.setHex(0xfef08a);
+    }
+  }
+
+  function startMageFall() {
+    mageFalling = true;
+    mageFallProgress = 0;
+    enemyShots.forEach((s) => scene.remove(s.mesh));
+    enemyShots.length = 0;
+  }
+
+  function isMageFallDone() {
+    return mageFalling && mageFallProgress >= 1;
   }
 
   function clearDarkMage() {
+    mageFalling = false;
+    mageFallProgress = 0;
+    mageHitFlashFrames = 0;
     if (darkMageGroup) { scene.remove(darkMageGroup); darkMageGroup = null; }
+    if (darkMageLight) { scene.remove(darkMageLight); darkMageLight = null; }
     [...playerShots, ...enemyShots].forEach((s) => scene.remove(s.mesh));
     playerShots.length = 0; enemyShots.length = 0;
   }
@@ -380,30 +595,73 @@ const ThreeStage = (() => {
   function clearFogShots() { fogShots.forEach((s) => scene.remove(s.mesh)); fogShots.length = 0; }
 
   function shootPlayerMagic() {
-    if (!darkMageGroup) return;
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 10), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
-    mesh.position.copy(playerGroup.position); mesh.position.y = 1.4; scene.add(mesh); playerShots.push({ mesh, speed: 0.95 });
+    if (!darkMageGroup || mageFalling) return;
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.56, 10, 10), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+    mesh.position.copy(playerGroup.position); mesh.position.y = 1.6; scene.add(mesh); playerShots.push({ mesh, speed: 1.05 });
   }
 
   function spawnEnemyMagic() {
-    if (!darkMageGroup) return;
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.48, 10, 10), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
-    mesh.position.copy(darkMageGroup.position); mesh.position.y = 1.6; scene.add(mesh); enemyShots.push({ mesh, speed: 0.36 });
+    if (!darkMageGroup || mageFalling) return;
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.72, 12, 12), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+    mesh.position.copy(darkMageGroup.position); mesh.position.y = 2.8; scene.add(mesh);
+    enemyShots.push({ mesh, speed: 0.42, life: 260 });
   }
 
   function stepCombat(onHitMage, onHitPlayer) {
     if (!darkMageGroup) return;
-    const magePos = { x: playerWorld.x + Math.sin(performance.now() * 0.003) * 4.5, z: playerWorld.z - 10 };
-    resolveEntityCollisions(magePos, 1.15); darkMageGroup.position.x = magePos.x; darkMageGroup.position.z = magePos.z;
+    const t = performance.now() * 0.003;
+
+    if (mageFalling) {
+      mageFallProgress = Math.min(1, mageFallProgress + 0.032);
+      const eased = 1 - Math.pow(1 - mageFallProgress, 2);
+      darkMageGroup.rotation.x = -eased * (Math.PI * 0.52);
+      darkMageGroup.position.y = -eased * 1.4;
+      const s = 1.35 * (1 - eased * 0.55);
+      darkMageGroup.scale.setScalar(Math.max(0.1, s));
+      return;
+    }
+
+    if (mageHitFlashFrames > 0) {
+      mageHitFlashFrames--;
+      darkMageGroup.position.x += Math.sin(t * 25) * 0.28;
+      if (mageHitFlashFrames === 0 && darkMageGroup.userData?.robeMat) {
+        darkMageGroup.userData.robeMat.emissive.setHex(0x9333ea);
+      }
+    }
+
+    const desired = { x: playerWorld.x + Math.sin(t) * 3.8, z: playerWorld.z - 8.2 };
+    resolveEntityCollisions(desired, 1.5);
+    darkMageGroup.position.x = THREE.MathUtils.lerp(darkMageGroup.position.x, desired.x, 0.18);
+    darkMageGroup.position.z = THREE.MathUtils.lerp(darkMageGroup.position.z, desired.z, 0.18);
+    darkMageGroup.lookAt(playerGroup.position.x, 0, playerGroup.position.z);
+
+    if (darkMageGroup.userData.aura) darkMageGroup.userData.aura.rotation.z = t * 1.4;
+    if (darkMageGroup.userData.beacon) darkMageGroup.userData.beacon.position.y = 8.25 + Math.sin(t * 2.2) * 0.45;
+    if (darkMageLight) darkMageLight.position.set(darkMageGroup.position.x, 4.4, darkMageGroup.position.z + 1.5);
+
     for (let i = playerShots.length - 1; i >= 0; i--) {
-      const s = playerShots[i]; const dx = darkMageGroup.position.x - s.mesh.position.x, dz = darkMageGroup.position.z - s.mesh.position.z;
-      const d = Math.hypot(dx, dz) || 1; s.mesh.position.x += (dx / d) * s.speed; s.mesh.position.z += (dz / d) * s.speed;
-      if (d < 1.8) { scene.remove(s.mesh); playerShots.splice(i, 1); if (onHitMage) onHitMage(); }
+      const s = playerShots[i];
+      const dx = darkMageGroup.position.x - s.mesh.position.x;
+      const dy = 2.8 - s.mesh.position.y;
+      const dz = darkMageGroup.position.z - s.mesh.position.z;
+      const d = Math.hypot(dx, dy, dz) || 1;
+      s.mesh.position.x += (dx / d) * s.speed;
+      s.mesh.position.y += (dy / d) * s.speed;
+      s.mesh.position.z += (dz / d) * s.speed;
+      if (d < 2.9) { scene.remove(s.mesh); playerShots.splice(i, 1); if (onHitMage) onHitMage(); }
     }
     for (let i = enemyShots.length - 1; i >= 0; i--) {
-      const s = enemyShots[i]; const dx = playerGroup.position.x - s.mesh.position.x, dz = playerGroup.position.z - s.mesh.position.z;
-      const d = Math.hypot(dx, dz) || 1; s.mesh.position.x += (dx / d) * s.speed; s.mesh.position.z += (dz / d) * s.speed;
-      if (d < 1.35) { scene.remove(s.mesh); enemyShots.splice(i, 1); if (onHitPlayer) onHitPlayer(); }
+      const s = enemyShots[i];
+      s.life--;
+      const dx = playerGroup.position.x - s.mesh.position.x;
+      const dy = 1.3 - s.mesh.position.y;
+      const dz = playerGroup.position.z - s.mesh.position.z;
+      const d = Math.hypot(dx, dy, dz) || 1;
+      s.mesh.position.x += (dx / d) * s.speed;
+      s.mesh.position.y += (dy / d) * s.speed;
+      s.mesh.position.z += (dz / d) * s.speed;
+      if (d < 1.75) { scene.remove(s.mesh); enemyShots.splice(i, 1); if (onHitPlayer) onHitPlayer(); }
+      else if (s.life <= 0) { scene.remove(s.mesh); enemyShots.splice(i, 1); }
     }
   }
 
@@ -418,7 +676,12 @@ const ThreeStage = (() => {
 
   function getWorldSnapshot() { return { player: { ...playerWorld }, bounds: worldBounds, npcs: QUESTIONERS.map((q) => ({ ...q.worldPos })) }; }
   function updateClearedState(clearedFlags) { npcData.forEach((npc, i) => npc.group.scale.setScalar(clearedFlags[i] ? 1.15 : 1.0)); }
-  function setEnding(mode) { endingMode = mode; scene.background = new THREE.Color(mode === 'win' ? 0xfde68a : 0x4c1d95); }
+  function setEnding(mode) {
+    endingMode = mode;
+    if (mode === 'win') scene.background = new THREE.Color(0xfef08a);
+    else if (mode === 'lose') scene.background = new THREE.Color(0x4c1d95);
+    else scene.background = new THREE.Color(WARM_YELLOW_BG);
+  }
 
   function animate() {
     requestAnimationFrame(animate);
@@ -443,12 +706,18 @@ const ThreeStage = (() => {
         x: playerGroup.position.x - Math.sin(yaw) * 2.1 - Math.cos(yaw) * 1.25,
         z: playerGroup.position.z - Math.cos(yaw) * 2.1 + Math.sin(yaw) * 1.25
       };
-      resolveEntityCollisions(followPos, 0.45);
+      resolveEntityCollisions(followPos, 0.45, { ignoreCabins: true, ignoreCabinNpcs: true });
       catGroup.position.x = THREE.MathUtils.lerp(catGroup.position.x, followPos.x, 0.14);
       catGroup.position.z = THREE.MathUtils.lerp(catGroup.position.z, followPos.z, 0.14);
       catGroup.position.y = 0.48 + Math.abs(Math.sin(t * 4)) * 0.14; catGroup.rotation.y = yaw;
     }
 
+    cabinData.forEach((entry, i) => {
+      if (entry.beacon) {
+        entry.beacon.position.y = 6.2 + Math.sin(t * 2.8 + i) * 0.35;
+        entry.beacon.rotation.y = t * 1.4 + i;
+      }
+    });
     npcData.forEach((npc, i) => { npc.group.position.y = npc.baseY + Math.sin(t * 2.2 + i) * 0.06; npc.group.rotation.y = Math.sin(t * 0.9 + i) * 0.22; });
 
     students.forEach((s, idx) => {
@@ -460,6 +729,7 @@ const ThreeStage = (() => {
         s.from = { ...s.to }; s.to = { x: nextB.x, z: nextB.z + nextB.d / 2 + 1.2 }; return;
       }
       const candidate = { x: THREE.MathUtils.lerp(s.from.x, s.to.x, s.progress), z: THREE.MathUtils.lerp(s.from.z, s.to.z, s.progress) };
+      resolveStudentCabinCollisions(candidate, 0.55);
       resolveEntityCollisions(candidate, 0.55);
       s.group.rotation.y = Math.atan2(s.to.x - s.from.x, s.to.z - s.from.z);
       s.group.position.set(candidate.x, 0, candidate.z);
@@ -470,7 +740,14 @@ const ThreeStage = (() => {
 
     if (endingMode === 'win') { camera.position.set(Math.sin(t * 0.45) * 34, 18, Math.cos(t * 0.45) * 34); camera.lookAt(0, 1.5, 0); }
     else if (endingMode === 'lose') { camera.position.set(playerWorld.x + Math.sin(t * 8) * 0.5, 10.5, playerWorld.z + 15); camera.lookAt(playerWorld.x, 1.0, playerWorld.z); }
-    else {
+    else if (darkMageGroup) {
+      const midX = (playerWorld.x + darkMageGroup.position.x) * 0.5;
+      const midZ = (playerWorld.z + darkMageGroup.position.z) * 0.5;
+      camera.position.x = THREE.MathUtils.lerp(camera.position.x, midX, 0.14);
+      camera.position.z = THREE.MathUtils.lerp(camera.position.z, playerWorld.z + 17.5, 0.14);
+      camera.position.y = 13.0;
+      camera.lookAt(midX, 2.8, midZ);
+    } else {
       camera.position.x = THREE.MathUtils.lerp(camera.position.x, playerWorld.x, 0.12);
       camera.position.z = THREE.MathUtils.lerp(camera.position.z, playerWorld.z + 15, 0.12);
       camera.position.y = 11.2; camera.lookAt(playerWorld.x, 1.3, playerWorld.z - 1.5);
@@ -482,6 +759,8 @@ const ThreeStage = (() => {
     init, setOutfit, movePlayerBy, stepOutOfCabin, resetPlayerWorld,
     getNearestQuestioner, getWorldSnapshot, updateClearedState, setEnding,
     spawnDarkMage, clearDarkMage, shootPlayerMagic, spawnEnemyMagic, stepCombat,
-    spawnFogOrb, stepFogOrbs, clearFogShots
+    triggerMageHitFlash, startMageFall, isMageFallDone,
+    spawnFogOrb, stepFogOrbs, clearFogShots,
+    enforceQuestionerSpacing, syncQuestionerPositions, hasCabinMesh
   };
 })();

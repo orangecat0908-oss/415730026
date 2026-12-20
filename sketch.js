@@ -1,80 +1,263 @@
+const FALLBACK_OUTFITS = [
+  { name: '星光藍帽', color: '#38bdf8', threeHex: 0x38bdf8, accessory: 'halo', bag: true, glasses: false },
+  { name: '草莓甜心', color: '#f472b6', threeHex: 0xf472b6, accessory: 'wings', bag: false, glasses: true },
+  { name: '抹茶精靈', color: '#4ade80', threeHex: 0x4ade80, accessory: 'halo', bag: true, glasses: false },
+  { name: '蜜桃魔法', color: '#fb923c', threeHex: 0xfb923c, accessory: 'wings', bag: true, glasses: false },
+  { name: '紫晶學霸', color: '#c084fc', threeHex: 0xc084fc, accessory: 'halo', bag: false, glasses: true },
+  { name: '奶霜小熊', color: '#fde047', threeHex: 0xfde047, accessory: 'wings', bag: true, glasses: true }
+];
+
+const OUTFIT_POOL = (() => {
+  const base = Array.isArray(window.OUTFITS) ? [...window.OUTFITS] : [];
+  for (const item of FALLBACK_OUTFITS) {
+    if (base.length >= 6) break;
+    if (!base.some((o) => o.name === item.name)) base.push(item);
+  }
+  return base.slice(0, 6);
+})();
+
+const DEFINITION_HINTS = {
+  人: '能思考、使用語言並製造工具的高等智慧動物',
+  澈: '水質清亮見底、沒有雜質的狀態',
+  璀: '玉石或光彩閃爍耀眼的樣子',
+  足: '人體行走的部位，成語中常指多餘的補筆',
+  兔: '耳朵長、跳躍力強的小型哺乳動物',
+  牢: '關押牲畜或犯人的堅固場所',
+  廢: '中途停止或荒棄不用',
+  蛙: '水陸兩棲、擅長跳躍且會鳴叫的小動物',
+  躊: '猶豫不決、原地打轉的步伐',
+  凜: '寒冷刺骨，也指嚴肅而令人敬畏的氣勢',
+  雙: '成對、兩兩相配的數量',
+  舟: '在水上航行的小型船隻',
+  炭: '木材或燃料燒製後可取暖的黑色物質',
+  楊: '常見於河岸或路旁的落葉喬木',
+  精: '提煉出的精華，也指細緻熟練',
+  茅: '野生禾本科植物，常比喻領先的位次',
+  新: '剛出現、與舊相對的狀態',
+  絕: '斷絕、停止，表示沒有中斷',
+  口: '進食與說話的器官，也指人口',
+  劍: '雙刃冷兵器，象徵鋒利與俠氣',
+  鈴: '搖動時會發出清脆聲響的金屬器',
+  睛: '眼睛中負責看見光影的部分',
+  琴: '撥弦或按鍵發聲的傳統樂器',
+  斧: '劈砍木材用的重型工具',
+  出: '從內部顯露、浮現出來',
+  library: '存放大量書籍供借閱與自習的公共空間',
+  vegetable: '可食用的草本植物或菜蔬',
+  paper: '由植物纖維製成、供書寫或印刷的薄片',
+  key: '用來開啟門鎖或啟動裝置的金屬工具',
+  science: '透過觀察與實驗驗證自然規律的學問',
+  shine: '發出明亮光芒、閃閃發亮',
+  weather: '某地短時間內氣溫、降雨與風力等大氣狀況',
+  rises: '位置由低處往高處移動',
+  planet: '繞著恆星公轉、自身不發光的大型天體',
+  moves: '改變位置或持續運行的狀態',
+  sunlight: '來自太陽、能照亮大地並促進植物生長的光線',
+  forest: '樹木密集生長、覆蓋廣大土地的生態區',
+  flower: '植物負責繁殖、常帶有色彩與香氣的部分',
+  honey: '蜜蜂採集花蜜釀製的甜味天然物質',
+  bin: '用來集中丟棄垃圾或回收物的容器',
+  close: '將門窗或蓋子合上、不再敞開'
+};
+
 let sceneState = 'INTRO', subState = 'ROAM';
-let playerName = 'Lexi', selectedOutfit = OUTFITS[0], score = 0, lives = 4;
+let playerName = 'Lexi', selectedOutfit = OUTFIT_POOL[0], score = 0, lives = 4;
 let npcCleared = QUESTIONERS.map(() => false);
 let npcStreak = QUESTIONERS.map(() => 0);
 let npcHintsUsed = QUESTIONERS.map(() => 0);
 let activeNpcIndex = -1, currentQuestion = null, usedQuestionIdx = {};
-let cardRects = [], cardOrder = [0, 1, 2], optionRects = [], hintBoxRect = null, clearPadRect = null, selfCheckRect = null, shootBtnRect = null;
+let cardRects = [], cardOrder = [0, 1, 2], optionRects = [], hintBoxRect = null, clearPadRect = null;
+let selfCheckBtnRect = null, selfCheckRightRect = null, selfCheckWrongRect = null, shootBtnRect = null;
 let catVisibleInModal = false, showHintText = '', feedbackText = '', feedbackIsGood = true;
 let writeStrokes = [], currentStroke = [], writePadRect = null, isDrawingHandwriting = false;
-let selfCheckedChinese = false;
+let chineseInspectionStarted = false, chineseSelfGrade = null, revealChineseAnswer = false;
+let dogRunProgress = 0;
 let joyVec = { x: 0, y: 0 };
 const keysHeld = {};
+
+const CABIN_SAFE_GAP = 13;
 
 let darkMageEncountered = false;
 let mageWarmupFrames = 1500;
 let mageWarningFrames = 0;
-let mageHP = 5, mageMaxHP = 5, mageAttackCooldown = 145, playerInvulnFrames = 0;
+let mageHP = 5, mageMaxHP = 5, mageAttackCooldown = 115, playerInvulnFrames = 0;
 let lastShotAt = 0, interactLockUntil = 0;
 
-// 獨立冷卻：洗牌／星塵驚喜 與 紫霧追擊攻擊
-let prankCooldownFrames = 2100;
-let fogCooldownFrames = 3300;
+let prankCooldownFrames = 1900;
+let vortexCooldownFrames = 3100;
 let prankBannerFrames = 0;
 let prankBannerText = '';
-let shuffleCardsNext = false;
-let cardsShuffledThisRound = false;
-let fogFrames = 0;
-let fogOrbCooldown = 0;
+let activeSurpriseMode = 'NONE';
+let resonanceCardSlot = -1;
 
-function injectIntroMageWarning() {
+// 墨水漩渦 2D 打擊狀態
+let vortexFrames = 0;
+let vortexBlindFrames = 0;
+let vortexOrbCooldown = 0;
+let vortex2D = {
+  playerX: 0.5,
+  playerY: 0.76,
+  coreHP: 5,
+  coreMaxHP: 5,
+  orbs: [],
+  shots: [],
+  particles: [],
+  knockbackX: 0,
+  knockbackY: 0,
+  clearTimer: 0,
+  cleared: false
+};
+
+function shuffleQuestionOptionsLocal(question) {
+  if (typeof window.shuffleQuestionOptions === 'function') {
+    return window.shuffleQuestionOptions(question);
+  }
+  return {
+    ...question,
+    options: Array.isArray(question.options) ? [...question.options] : []
+  };
+}
+
+function syncP5PointerEvents() {
+  const layer = document.getElementById('p5-layer');
+  if (!layer) return;
+  layer.style.pointerEvents = sceneState === 'STAGE' ? 'auto' : 'none';
+}
+
+function syncBlurClass() {
+  document.body.classList.toggle('vortex-blur', vortexBlindFrames > 0);
+}
+
+function resetChineseCheckState() {
+  writeStrokes = [];
+  currentStroke = [];
+  chineseInspectionStarted = false;
+  chineseSelfGrade = null;
+  revealChineseAnswer = false;
+  dogRunProgress = 0;
+}
+
+function ensureCabinsNoOverlap() {
+  if (typeof ThreeStage !== 'undefined' && typeof ThreeStage.enforceQuestionerSpacing === 'function') {
+    ThreeStage.enforceQuestionerSpacing(CABIN_SAFE_GAP);
+    return;
+  }
+  const snap = (typeof ThreeStage !== 'undefined' && ThreeStage.getWorldSnapshot) ? ThreeStage.getWorldSnapshot() : null;
+  const bound = snap?.bounds ? Math.max(24, snap.bounds - 6) : 72;
+
+  for (let iter = 0; iter < 16; iter++) {
+    for (let i = 0; i < QUESTIONERS.length; i++) {
+      const a = QUESTIONERS[i]?.worldPos;
+      if (!a) continue;
+      for (let j = i + 1; j < QUESTIONERS.length; j++) {
+        const b = QUESTIONERS[j]?.worldPos;
+        if (!b) continue;
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const dist = Math.hypot(dx, dz) || 0.001;
+        if (dist < CABIN_SAFE_GAP) {
+          const push = (CABIN_SAFE_GAP - dist) * 0.5;
+          const nx = dx / dist, nz = dz / dist;
+          a.x = constrain(a.x - nx * push, -bound, bound);
+          a.z = constrain(a.z - nz * push, -bound, bound);
+          b.x = constrain(b.x + nx * push, -bound, bound);
+          b.z = constrain(b.z + nz * push, -bound, bound);
+        }
+      }
+    }
+  }
+  if (typeof ThreeStage !== 'undefined' && typeof ThreeStage.syncQuestionerPositions === 'function') {
+    ThreeStage.syncQuestionerPositions();
+  }
+}
+
+function injectIntroCards() {
   const modal = document.getElementById('intro-modal');
-  if (!modal || document.getElementById('intro-mage-warning')) return;
-  const badge = document.createElement('div');
-  badge.id = 'intro-mage-warning';
-  badge.style.cssText = [
-    'margin:14px 0 18px',
-    'padding:16px 18px',
-    'border-radius:16px',
-    'background:linear-gradient(135deg,#4c1d95,#1e1b4b)',
-    'border:3px solid #f43f5e',
-    'color:#fde047',
-    'font-size:1.18rem',
-    'font-weight:800',
-    'line-height:1.5',
-    'text-align:center',
-    'box-shadow:0 0 24px rgba(244,63,94,0.35)'
-  ].join(';');
-  badge.innerHTML = '🚨 壞魔法師預告 🚨<br>探索一段時間後會黑屏倒數突襲！準備連按 [空白鍵] 射擊擊退（超大園區共 6 位教授，任 4 位過關即達成任務）';
-  const startBtn = document.getElementById('start-game-btn');
-  if (startBtn && startBtn.parentNode) startBtn.parentNode.insertBefore(badge, startBtn);
-  else modal.appendChild(badge);
+  if (!modal) return;
+  if (!document.getElementById('intro-incidents-box')) {
+    const box = document.createElement('div');
+    box.id = 'intro-incidents-box';
+    box.className = 'incident-box';
+    box.innerHTML = [
+      '<h2>⚡ 會遇到的魔法小意外</h2>',
+      '<ul>',
+      '<li><b>星辰共鳴</b>：下一輪挑牌有一張發光「高難度挑戰牌」，答對 <b>+360 分</b>、答錯 <b>扣 2 血</b>。</li>',
+      '<li><b>墨水漩渦（2D 打擊）</b>：切入 2D 漩渦畫面打擊紫球與核心，撐過或擊散噴出 <b>+120 分</b>並跳回 3D；被吸中會震飛並短暫模糊。</li>',
+      '<li><b>壞魔法師突襲</b>：黑屏倒數後於 3D 現身並主動攻擊，連按 [空白鍵] 射擊擊退（本局唯一一次）。</li>',
+      '</ul>'
+    ].join('');
+    const rulesBox = modal.querySelector('.rules-box');
+    if (rulesBox && rulesBox.parentNode) rulesBox.parentNode.insertBefore(box, rulesBox.nextSibling);
+  }
+  if (!document.getElementById('intro-mage-warning')) {
+    const badge = document.createElement('div');
+    badge.id = 'intro-mage-warning';
+    badge.style.cssText = [
+      'margin:12px 0 16px',
+      'padding:14px 16px',
+      'border-radius:18px',
+      'background:linear-gradient(135deg,#831843,#312e81)',
+      'border:2.5px solid #fde047',
+      'color:#fef08a',
+      'font-size:1.06rem',
+      'font-weight:800',
+      'line-height:1.5',
+      'text-align:center'
+    ].join(';');
+    badge.innerHTML = '✨ 160×160 書卷園區共 10 位教授（任 4 位過關即達成任務）｜自主練習共 50 題';
+    const startBtn = document.getElementById('start-game-btn');
+    if (startBtn && startBtn.parentNode) startBtn.parentNode.insertBefore(badge, startBtn);
+  }
 }
 
 function setup() {
   const cnv = createCanvas(windowWidth, windowHeight);
   cnv.parent('p5-layer');
+  if (cnv.elt) cnv.elt.style.touchAction = 'none';
   textAlign(CENTER, CENTER);
+  if (typeof window.rebalanceQuestionersAnswers === 'function' && Array.isArray(window.QUESTIONERS)) {
+    window.rebalanceQuestionersAnswers(window.QUESTIONERS);
+  }
   ThreeStage.init();
+  ensureCabinsNoOverlap();
   ThreeStage.resetPlayerWorld();
   ThreeStage.setOutfit(selectedOutfit);
-  injectIntroMageWarning();
+  injectIntroCards();
   setupIntroUI();
   setupPracticeUI();
   setupTouchControls();
   setupKeyboard();
   drawAvatarPreview();
+  syncP5PointerEvents();
 }
 
 function windowResized() { resizeCanvas(windowWidth, windowHeight); }
 function lockInteract(ms = 220) { interactLockUntil = performance.now() + ms; }
 function canInteract() { return performance.now() >= interactLockUntil; }
 
+function spawnVortexParticles(x, y, col, count = 10) {
+  for (let i = 0; i < count; i++) {
+    const a = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+    const sp = 2 + Math.random() * 4.5;
+    vortex2D.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 24, col });
+  }
+}
+
 function triggerShootMagic() {
   const now = performance.now();
   if (now - lastShotAt < 110) return;
   lastShotAt = now;
   AudioEngine.sfxHint();
+
+  if (subState === 'VORTEX_2D' && !vortex2D.cleared) {
+    const px = width * vortex2D.playerX;
+    const py = height * vortex2D.playerY;
+    const cx = width * 0.5;
+    const cy = height * 0.46;
+    const ang = Math.atan2(cy - py, cx - px);
+    vortex2D.shots.push({ x: px, y: py - 18, vx: Math.cos(ang) * 14, vy: Math.sin(ang) * 14 });
+    spawnVortexParticles(px, py - 18, '#67e8f9', 4);
+    return;
+  }
   ThreeStage.shootPlayerMagic();
 }
 
@@ -87,7 +270,7 @@ function setupKeyboard() {
     keysHeld[e.code] = true;
 
     if (sceneState === 'STAGE' && e.code === 'Space') {
-      if (subState === 'DARK_MAGE') triggerShootMagic();
+      if (subState === 'DARK_MAGE' || subState === 'VORTEX_2D') triggerShootMagic();
       else if (firstPress && subState !== 'MAGE_WARNING' && canInteract()) handleInteractAction();
     }
     if (sceneState === 'STAGE' && subState === 'QUESTION') {
@@ -102,6 +285,13 @@ function drawAvatarPreview() {
   const cvs = document.getElementById('avatar-preview'), cap = document.getElementById('preview-caption');
   if (!cvs) return;
   const ctx = cvs.getContext('2d'); ctx.clearRect(0, 0, cvs.width, cvs.height);
+
+  const grad = ctx.createRadialGradient(120, 130, 16, 120, 130, 96);
+  grad.addColorStop(0, 'rgba(253, 224, 71, 0.35)');
+  grad.addColorStop(1, 'rgba(244, 114, 182, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(120, 130, 96, 0, Math.PI * 2); ctx.fill();
+
   if (selectedOutfit.accessory === 'wings') {
     ctx.fillStyle = '#fef08a';
     ctx.beginPath(); ctx.ellipse(54, 152, 34, 14, -0.35, 0, Math.PI * 2); ctx.fill();
@@ -112,15 +302,17 @@ function drawAvatarPreview() {
     ctx.beginPath(); ctx.ellipse(120, 42, 48, 12, 0, 0, Math.PI * 2); ctx.stroke();
   }
   if (selectedOutfit.bag) {
-    ctx.fillStyle = '#92400e'; ctx.strokeStyle = '#090d1a'; ctx.lineWidth = 3;
+    ctx.fillStyle = '#f59e0b'; ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 3;
     ctx.fillRect(86, 142, 68, 72); ctx.strokeRect(86, 142, 68, 72);
   }
-  ctx.fillStyle = selectedOutfit.color; ctx.strokeStyle = '#090d1a'; ctx.lineWidth = 4;
+  ctx.fillStyle = selectedOutfit.color; ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.moveTo(52, 236); ctx.lineTo(188, 236); ctx.lineTo(120, 118); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#ffe4c4'; ctx.beginPath(); ctx.arc(120, 118, 38, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#090d1a'; ctx.beginPath(); ctx.arc(106, 115, 5, 0, Math.PI * 2); ctx.arc(134, 115, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff1f2'; ctx.beginPath(); ctx.arc(120, 118, 38, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fda4af';
+  ctx.beginPath(); ctx.ellipse(96, 124, 7, 4, 0, 0, Math.PI * 2); ctx.ellipse(144, 124, 7, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1e1b4b'; ctx.beginPath(); ctx.arc(106, 115, 5.5, 0, Math.PI * 2); ctx.arc(134, 115, 5.5, 0, Math.PI * 2); ctx.fill();
   if (selectedOutfit.glasses) {
-    ctx.strokeStyle = '#090d1a'; ctx.lineWidth = 3;
+    ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 3;
     ctx.strokeRect(94, 108, 22, 14); ctx.strokeRect(124, 108, 22, 14);
   }
   ctx.fillStyle = selectedOutfit.color;
@@ -135,7 +327,8 @@ function setupIntroUI() {
   const restartBtn = document.getElementById('restart-btn'), audioBtn = document.getElementById('audio-toggle');
 
   nameInput.addEventListener('input', () => { playerName = (nameInput.value || 'Lexi').trim().slice(0, 12); drawAvatarPreview(); });
-  OUTFITS.forEach((outfit, idx) => {
+  outfitPicker.innerHTML = '';
+  OUTFIT_POOL.forEach((outfit, idx) => {
     const btn = document.createElement('button'); btn.type = 'button';
     btn.className = 'outfit-btn' + (idx === 0 ? ' active' : ''); btn.textContent = `✨ ${outfit.name}`;
     btn.addEventListener('click', () => {
@@ -155,6 +348,7 @@ function setupIntroUI() {
     document.getElementById('intro-modal').classList.add('hidden');
     document.getElementById('touch-controls').classList.add('active');
     sceneState = 'STAGE'; subState = 'ROAM'; lockInteract(250);
+    syncP5PointerEvents();
     AudioEngine.setBGM('stage');
     if (document.activeElement) document.activeElement.blur();
     window.focus();
@@ -164,57 +358,75 @@ function setupIntroUI() {
   window.addEventListener('pointerdown', () => { AudioEngine.unlock(); if (sceneState === 'INTRO') AudioEngine.setBGM('intro'); }, { once: true });
 }
 
+function buildPracticeItem(q, item) {
+  const box = document.createElement('div'); box.className = 'practice-item';
+  const title = document.createElement('h3'); title.textContent = `[${q.name}] ${item.prompt}`; box.appendChild(title);
+
+  if (q.subject === 'ZH' && item.targetChar) {
+    const padWrap = document.createElement('div'); padWrap.className = 'practice-write-wrap';
+    const pad = document.createElement('canvas'); pad.width = 160; pad.height = 160; pad.className = 'practice-write-canvas';
+    const ctx = pad.getContext('2d');
+    const drawWatermark = () => {
+      ctx.save(); ctx.font = 'bold 112px "Noto Serif TC", "PingFang TC", serif';
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.35)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(item.targetChar, pad.width / 2, pad.height / 2 + 4); ctx.restore();
+    };
+    drawWatermark();
+    ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0f172a';
+    let drawing = false;
+    const getPt = (e) => {
+      const r = pad.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * (pad.width / r.width), y: (e.clientY - r.top) * (pad.height / r.height) };
+    };
+    pad.addEventListener('pointerdown', (e) => { drawing = true; const p = getPt(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+    pad.addEventListener('pointermove', (e) => { if (!drawing) return; const p = getPt(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
+    window.addEventListener('pointerup', () => { drawing = false; });
+    const clearBtn = document.createElement('button'); clearBtn.type = 'button'; clearBtn.className = 'practice-opt-btn';
+    clearBtn.textContent = '清除筆畫';
+    clearBtn.addEventListener('click', () => { ctx.clearRect(0, 0, pad.width, pad.height); drawWatermark(); });
+    padWrap.appendChild(pad); padWrap.appendChild(clearBtn); box.appendChild(padWrap);
+  }
+
+  const optsWrap = document.createElement('div'); optsWrap.className = 'practice-opts';
+  const explain = document.createElement('div'); explain.className = 'practice-explain'; explain.textContent = `💡 ${item.hints[0]}`;
+  item.options.forEach((opt, oIdx) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'practice-opt-btn'; b.textContent = `${oIdx + 1}. ${opt}`;
+    b.addEventListener('click', () => {
+      optsWrap.querySelectorAll('button').forEach((x) => x.classList.remove('correct', 'wrong'));
+      if (oIdx === item.answer) { AudioEngine.sfxCorrect(); b.classList.add('correct'); explain.textContent = `✅ 正確！${item.explain}`; }
+      else { AudioEngine.sfxWrong(); b.classList.add('wrong'); explain.textContent = `❌ 再試試！${item.hints[1]}`; }
+    });
+    optsWrap.appendChild(b);
+  });
+  box.appendChild(optsWrap); box.appendChild(explain);
+  return box;
+}
+
 function setupPracticeUI() {
   const openBtn = document.getElementById('open-practice-btn'), closeBtn = document.getElementById('close-practice-btn');
+  const titleEl = document.getElementById('practice-title');
   const listEl = document.getElementById('practice-list');
+  if (titleEl) titleEl.textContent = '📖 自主練習（50 題：英文區 × 國文區）';
+  listEl.className = 'practice-zones';
   listEl.innerHTML = '';
   openBtn.addEventListener('click', () => { AudioEngine.sfxClick(); document.getElementById('practice-modal').classList.remove('hidden'); });
   closeBtn.addEventListener('click', () => { AudioEngine.sfxClick(); document.getElementById('practice-modal').classList.add('hidden'); });
 
+  const enZone = document.createElement('section'); enZone.className = 'practice-zone';
+  enZone.innerHTML = '<h2 class="practice-zone-title en">🔤 英文區（25 題）</h2>';
+  const enList = document.createElement('div'); enList.className = 'practice-list'; enZone.appendChild(enList);
+
+  const zhZone = document.createElement('section'); zhZone.className = 'practice-zone';
+  zhZone.innerHTML = '<h2 class="practice-zone-title zh">✍️ 國文區（25 題）</h2>';
+  const zhList = document.createElement('div'); zhList.className = 'practice-list'; zhZone.appendChild(zhList);
+
   QUESTIONERS.forEach((q) => {
-    q.questions.forEach((item, idx) => {
-      const box = document.createElement('div'); box.className = 'practice-item';
-      const title = document.createElement('h3'); title.textContent = `[${q.name}・第 ${idx + 1} 題] ${item.prompt}`; box.appendChild(title);
-
-      if (q.subject === 'ZH' && item.targetChar) {
-        const padWrap = document.createElement('div'); padWrap.className = 'practice-write-wrap';
-        const pad = document.createElement('canvas'); pad.width = 160; pad.height = 160; pad.className = 'practice-write-canvas';
-        const ctx = pad.getContext('2d');
-        const drawWatermark = () => {
-          ctx.save(); ctx.font = 'bold 112px "Noto Serif TC", "PingFang TC", serif';
-          ctx.fillStyle = 'rgba(148, 163, 184, 0.35)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText(item.targetChar, pad.width / 2, pad.height / 2 + 4); ctx.restore();
-        };
-        drawWatermark();
-        ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0f172a';
-        let drawing = false;
-        const getPt = (e) => {
-          const r = pad.getBoundingClientRect();
-          return { x: (e.clientX - r.left) * (pad.width / r.width), y: (e.clientY - r.top) * (pad.height / r.height) };
-        };
-        pad.addEventListener('pointerdown', (e) => { drawing = true; const p = getPt(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
-        pad.addEventListener('pointermove', (e) => { if (!drawing) return; const p = getPt(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
-        window.addEventListener('pointerup', () => { drawing = false; });
-        const clearBtn = document.createElement('button'); clearBtn.type = 'button'; clearBtn.className = 'practice-opt-btn';
-        clearBtn.textContent = '清除筆畫';
-        clearBtn.addEventListener('click', () => { ctx.clearRect(0, 0, pad.width, pad.height); drawWatermark(); });
-        padWrap.appendChild(pad); padWrap.appendChild(clearBtn); box.appendChild(padWrap);
-      }
-
-      const optsWrap = document.createElement('div'); optsWrap.className = 'practice-opts';
-      const explain = document.createElement('div'); explain.className = 'practice-explain'; explain.textContent = `💡 ${item.hints[0]}`;
-      item.options.forEach((opt, oIdx) => {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'practice-opt-btn'; b.textContent = `${oIdx + 1}. ${opt}`;
-        b.addEventListener('click', () => {
-          optsWrap.querySelectorAll('button').forEach((x) => x.classList.remove('correct', 'wrong'));
-          if (oIdx === item.answer) { AudioEngine.sfxCorrect(); b.classList.add('correct'); explain.textContent = `✅ 正確！${item.explain}`; }
-          else { AudioEngine.sfxWrong(); b.classList.add('wrong'); explain.textContent = `❌ 再試試！${item.hints[1]}`; }
-        });
-        optsWrap.appendChild(b);
-      });
-      box.appendChild(optsWrap); box.appendChild(explain); listEl.appendChild(box);
-    });
+    const targetList = q.subject === 'ZH' ? zhList : enList;
+    q.questions.forEach((item) => targetList.appendChild(buildPracticeItem(q, item)));
   });
+
+  listEl.appendChild(enZone);
+  listEl.appendChild(zhZone);
 }
 
 function setupTouchControls() {
@@ -233,7 +445,7 @@ function setupTouchControls() {
   window.addEventListener('pointerup', () => { dragging = false; knob.style.transform = 'translate(0px, 0px)'; joyVec.x = 0; joyVec.y = 0; });
   interactBtn.addEventListener('click', () => {
     if (sceneState !== 'STAGE' || !canInteract()) return;
-    if (subState === 'DARK_MAGE') triggerShootMagic();
+    if (subState === 'DARK_MAGE' || subState === 'VORTEX_2D') triggerShootMagic();
     else if (subState !== 'MAGE_WARNING') handleInteractAction();
   });
   hintBtn.addEventListener('click', () => triggerCatHint());
@@ -257,141 +469,241 @@ function draw() {
   if (sceneState !== 'STAGE') return;
   if (playerInvulnFrames > 0) playerInvulnFrames--;
   if (prankBannerFrames > 0) prankBannerFrames--;
+  if (vortexBlindFrames > 0) vortexBlindFrames--;
+  syncBlurClass();
+
   if (subState === 'ROAM') {
     updateMovement();
     maybeTriggerPrank();
-    maybeTriggerFogAttack();
+    maybeTriggerVortex();
     maybeTriggerDarkMage();
-    updateFogHazard();
   } else {
     ThreeStage.clearFogShots();
   }
-  drawHUD(); drawMiniMap(); drawPrankBanner();
+
+  const isOverlayBattle = subState === 'DARK_MAGE' || subState === 'MAGE_WARNING' || subState === 'VORTEX_2D';
+  if (!isOverlayBattle) {
+    drawHUD();
+    drawMiniMap();
+    drawPrankBanner();
+  } else {
+    drawCompactHUD();
+  }
 
   if (subState === 'ROAM') drawNearbyPrompt();
   else if (subState === 'MAGE_WARNING') drawMageWarning();
   else if (subState === 'DARK_MAGE') drawDarkMageBattle();
+  else if (subState === 'VORTEX_2D') drawVortex2DBattle();
   else if (subState === 'CARD_PICK') drawCardPickModal();
   else if (subState === 'QUESTION') drawQuestionModal();
   else if (subState === 'FEEDBACK') drawFeedbackModal();
 
-  if (fogFrames > 0 && subState === 'ROAM') {
-    const pulse = 0.65 + 0.35 * sin(frameCount * 0.18);
-    noStroke();
-    fill(88, 28, 135, 115 * pulse);
-    rect(0, 0, width, 44);
-    rect(0, height - 44, width, 44);
-    rect(0, 0, 44, height);
-    rect(width - 44, 0, 44, height);
-    fill(59, 7, 100, 65);
+  if (vortexBlindFrames > 0 && subState !== 'VORTEX_2D') {
+    fill(15, 23, 42, 130);
     rect(0, 0, width, height);
-    const secLeft = Math.ceil(fogFrames / 60);
-    drawOutlinedText(`🌫️ 紫霧追擊中！快用方向鍵／搖桿閃避紫球（剩 ${secLeft} 秒，被碰扣血＋洗牌）`, width / 2, 134, 21, '#f5d0fe');
+    drawOutlinedText('💧 墨水濺起！震飛並短暫模糊中', width / 2 + sin(frameCount * 0.6) * 12, height * 0.5, 28, '#fde047');
   }
 }
 
-function updateFogHazard() {
-  if (fogFrames <= 0) { ThreeStage.clearFogShots(); return; }
-  fogFrames--;
-  if (fogOrbCooldown > 0) fogOrbCooldown--;
-  else { fogOrbCooldown = 78; ThreeStage.spawnFogOrb(); }
-
-  ThreeStage.stepFogOrbs(() => {
-    if (playerInvulnFrames > 0) return;
-    lives--; playerInvulnFrames = 75; shuffleCardsNext = true;
-    prankBannerFrames = 180; prankBannerText = '💥 被紫霧球擊中！扣 1 血且下一輪魔法牌洗牌！';
-    AudioEngine.sfxWrong();
-    if (lives <= 0) finishGame(false);
-  });
+function enterVortex2D() {
+  vortexFrames = 420;
+  vortexOrbCooldown = 26;
+  vortex2D = {
+    playerX: 0.5,
+    playerY: 0.78,
+    coreHP: 5,
+    coreMaxHP: 5,
+    orbs: [],
+    shots: [],
+    particles: [],
+    knockbackX: 0,
+    knockbackY: 0,
+    clearTimer: 0,
+    cleared: false
+  };
+  subState = 'VORTEX_2D';
+  AudioEngine.sfxHint();
 }
 
-function maybeTriggerPrank() {
-  if (fogFrames > 0) return;
-  if (prankCooldownFrames > 0) { prankCooldownFrames--; return; }
-  if (fogCooldownFrames > 0) fogCooldownFrames--;
+function drawVortex2DBattle() {
+  push();
+  // 2D 墨水漩渦結界背景
+  fill(17, 12, 46, 242);
+  rect(0, 0, width, height);
 
-  const moving = Math.hypot(joyVec.x, joyVec.y) > 0.15 || keysHeld['ArrowUp'] || keysHeld['ArrowDown'] || keysHeld['ArrowLeft'] || keysHeld['ArrowRight'];
-  if (moving && Math.random() < 0.004) {
-    prankCooldownFrames = 2600;
-    fogCooldownFrames = Math.max(fogCooldownFrames, 1900);
-    prankBannerFrames = 240;
-    if (Math.random() < 0.5) {
-      score += 50;
-      prankBannerText = '✨ 書卷精靈補給：+50 分（本輪未洗牌）';
+  const cx = width * 0.5;
+  const cy = height * 0.46;
+
+  // 旋轉吸力漩渦
+  push();
+  translate(cx, cy);
+  rotate(frameCount * 0.08);
+  noFill();
+  for (let i = 0; i < 5; i++) {
+    stroke(168, 85, 247, 220 - i * 32);
+    strokeWeight(6 - i * 0.8);
+    arc(0, 0, 320 - i * 52, 240 - i * 38, i * 0.8, i * 0.8 + PI * 1.45);
+  }
+  fill(88, 28, 135); stroke('#fde047'); strokeWeight(3);
+  circle(0, 0, 66);
+  pop();
+
+  // 玩家 2D 移動 + 向心吸力 + 震飛
+  let mx = joyVec.x, my = joyVec.y;
+  if (keysHeld['ArrowLeft'] || keyIsDown(LEFT_ARROW)) mx -= 1;
+  if (keysHeld['ArrowRight'] || keyIsDown(RIGHT_ARROW)) mx += 1;
+  if (keysHeld['ArrowUp'] || keyIsDown(UP_ARROW)) my -= 1;
+  if (keysHeld['ArrowDown'] || keyIsDown(DOWN_ARROW)) my += 1;
+
+  if (!vortex2D.cleared) {
+    const px0 = width * vortex2D.playerX;
+    const py0 = height * vortex2D.playerY;
+    const dx = cx - px0, dy = cy - py0;
+    const dist = Math.hypot(dx, dy) || 1;
+    const pull = dist < 240 ? 0.0024 : 0.0011;
+
+    vortex2D.playerX += mx * 0.011 + (dx / dist) * pull + vortex2D.knockbackX;
+    vortex2D.playerY += my * 0.011 + (dy / dist) * pull + vortex2D.knockbackY;
+    vortex2D.knockbackX *= 0.82;
+    vortex2D.knockbackY *= 0.82;
+    vortex2D.playerX = constrain(vortex2D.playerX, 0.1, 0.9);
+    vortex2D.playerY = constrain(vortex2D.playerY, 0.18, 0.88);
+
+    // 倒數計時（撐過也會噴出 +120 分）
+    vortexFrames--;
+    if (vortexFrames <= 0) {
+      vortex2D.cleared = true;
+      vortex2D.clearTimer = 55;
+      score += 120;
       AudioEngine.sfxCorrect();
-    } else {
-      shuffleCardsNext = true;
-      prankBannerText = '🎐 調皮書靈洗牌：下一輪挑牌前會打亂符印順序';
-      AudioEngine.sfxHint();
+    }
+
+    // 生成紫球並往玩家吸去
+    if (vortexOrbCooldown > 0) vortexOrbCooldown--;
+    else {
+      vortexOrbCooldown = 48;
+      const a = Math.random() * Math.PI * 2;
+      vortex2D.orbs.push({
+        x: cx + Math.cos(a) * 120,
+        y: cy + Math.sin(a) * 90,
+        r: 18,
+        life: 260
+      });
     }
   }
-}
 
-function maybeTriggerFogAttack() {
-  if (fogFrames > 0 || prankBannerFrames > 150) return;
-  if (fogCooldownFrames > 0) { fogCooldownFrames--; return; }
-  if (prankCooldownFrames > 1500) return;
+  const px = width * vortex2D.playerX;
+  const py = height * vortex2D.playerY;
 
-  const moving = Math.hypot(joyVec.x, joyVec.y) > 0.15 || keysHeld['ArrowUp'] || keysHeld['ArrowDown'] || keysHeld['ArrowLeft'] || keysHeld['ArrowRight'];
-  if (moving && Math.random() < 0.0045) {
-    fogFrames = 360;
-    fogCooldownFrames = 4200;
-    prankCooldownFrames = Math.max(prankCooldownFrames, 2000);
-    fogOrbCooldown = 20;
-    prankBannerFrames = 260;
-    prankBannerText = '🌫️ 紫霧攻擊開始！用方向鍵／搖桿【遠離紫球】並撐過倒數！';
-    AudioEngine.sfxWrong();
-  }
-}
+  // 玩家射擊魔彈打擊漩渦核心或紫球
+  for (let i = vortex2D.shots.length - 1; i >= 0; i--) {
+    const s = vortex2D.shots[i];
+    s.x += s.vx; s.y += s.vy;
+    fill('#38bdf8'); stroke('#fff'); strokeWeight(2);
+    circle(s.x, s.y, 16);
 
-function drawPrankBanner() {
-  if (prankBannerFrames <= 0 || !prankBannerText) return;
-  const bw = min(width - 48, 680), bx = (width - bw) / 2, by = 78;
-  fill(30, 27, 75, 235); stroke('#67e8f9'); strokeWeight(2.5); rect(bx, by, bw, 44, 12);
-  drawOutlinedText(prankBannerText, width / 2, by + 22, 18, '#fef08a');
-}
-
-function maybeTriggerDarkMage() {
-  if (darkMageEncountered) return;
-  if (mageWarmupFrames > 0) { mageWarmupFrames--; return; }
-  if (ThreeStage.getNearestQuestioner(9.0) !== -1) return;
-  const moving = Math.hypot(joyVec.x, joyVec.y) > 0.15 || keysHeld['ArrowUp'] || keysHeld['ArrowDown'] || keysHeld['ArrowLeft'] || keysHeld['ArrowRight'];
-  if (moving && Math.random() < 0.014) { darkMageEncountered = true; mageWarningFrames = 120; subState = 'MAGE_WARNING'; AudioEngine.sfxWrong(); }
-}
-
-function drawMageWarning() {
-  const progress = 1 - mageWarningFrames / 120;
-  fill(5, 3, 14, Math.min(242, Math.floor(145 + progress * 97))); rect(0, 0, width, height);
-  drawOutlinedText('⚠️ 黑暗氣息逼近…', width / 2, height * 0.38, 48, '#f43f5e');
-  drawOutlinedText('壞魔法師即將現身！準備好連按 [空白鍵] 射擊！', width / 2, height * 0.51, 28, '#fde047');
-  drawOutlinedText(`倒數 ${Math.max(1, Math.ceil(mageWarningFrames / 60))} 秒`, width / 2, height * 0.62, 26, '#e2e8f0');
-  mageWarningFrames--;
-  if (mageWarningFrames <= 0) { mageHP = mageMaxHP; mageAttackCooldown = 145; playerInvulnFrames = 65; subState = 'DARK_MAGE'; ThreeStage.spawnDarkMage(); }
-}
-
-function drawDarkMageBattle() {
-  if (mageAttackCooldown > 0) mageAttackCooldown--; else { mageAttackCooldown = 145; ThreeStage.spawnEnemyMagic(); }
-  ThreeStage.stepCombat(
-    () => {
-      if (subState !== 'DARK_MAGE') return;
-      mageHP--; score += 40; AudioEngine.sfxCorrect();
-      if (mageHP <= 0) { ThreeStage.clearDarkMage(); keysHeld['Space'] = false; lockInteract(260); score += 200; feedbackIsGood = true; feedbackText = '太棒了！你連射魔法擊退壞魔法師（+400 分，本局已不再出現）！'; subState = 'FEEDBACK'; }
-    },
-    () => {
-      if (subState !== 'DARK_MAGE' || playerInvulnFrames > 0) return;
-      lives--; playerInvulnFrames = 75; AudioEngine.sfxWrong();
-      if (lives <= 0) { ThreeStage.clearDarkMage(); keysHeld['Space'] = false; finishGame(false); }
+    let hit = false;
+    for (let j = vortex2D.orbs.length - 1; j >= 0; j--) {
+      if (Math.hypot(s.x - vortex2D.orbs[j].x, s.y - vortex2D.orbs[j].y) < vortex2D.orbs[j].r + 12) {
+        spawnVortexParticles(vortex2D.orbs[j].x, vortex2D.orbs[j].y, '#c084fc', 10);
+        vortex2D.orbs.splice(j, 1);
+        score += 25;
+        hit = true;
+        break;
+      }
     }
+    if (!hit && !vortex2D.cleared && Math.hypot(s.x - cx, s.y - cy) < 52) {
+      vortex2D.coreHP--;
+      score += 30;
+      spawnVortexParticles(cx, cy, '#fde047', 12);
+      hit = true;
+      if (vortex2D.coreHP <= 0) {
+        vortex2D.cleared = true;
+        vortex2D.clearTimer = 55;
+        score += 120;
+        AudioEngine.sfxCorrect();
+      }
+    }
+    if (hit || s.x < -40 || s.x > width + 40 || s.y < -40 || s.y > height + 40) {
+      vortex2D.shots.splice(i, 1);
+    }
+  }
+
+  // 紫球吸向玩家：被吸中震飛並短暫模糊
+  for (let i = vortex2D.orbs.length - 1; i >= 0; i--) {
+    const orb = vortex2D.orbs[i];
+    orb.life--;
+    const dx = px - orb.x, dy = py - orb.y;
+    const d = Math.hypot(dx, dy) || 1;
+    orb.x += (dx / d) * 4.4;
+    orb.y += (dy / d) * 4.4;
+    fill('#c084fc'); stroke('#fef08a'); strokeWeight(2.5);
+    circle(orb.x, orb.y, orb.r * 2);
+
+    if (!vortex2D.cleared && d < orb.r + 22) {
+      vortex2D.orbs.splice(i, 1);
+      if (playerInvulnFrames <= 0) {
+        playerInvulnFrames = 65;
+        vortexBlindFrames = 95;
+        syncBlurClass();
+        const pushAng = Math.random() * Math.PI * 2;
+        vortex2D.knockbackX = Math.cos(pushAng) * 0.085;
+        vortex2D.knockbackY = Math.sin(pushAng) * 0.075;
+        spawnVortexParticles(px, py, '#f43f5e', 14);
+        AudioEngine.sfxWrong();
+      }
+    } else if (orb.life <= 0) {
+      vortex2D.orbs.splice(i, 1);
+    }
+  }
+
+  // 粒子
+  for (let i = vortex2D.particles.length - 1; i >= 0; i--) {
+    const pt = vortex2D.particles[i];
+    pt.x += pt.vx; pt.y += pt.vy; pt.life--;
+    fill(pt.col); noStroke(); circle(pt.x, pt.y, 7);
+    if (pt.life <= 0) vortex2D.particles.splice(i, 1);
+  }
+
+  // 2D 玩家
+  push();
+  translate(px, py);
+  fill(selectedOutfit.color); stroke('#fde047'); strokeWeight(3);
+  triangle(-22, 26, 22, 26, 0, -24);
+  fill('#fff1f2'); circle(0, -32, 28);
+  pop();
+
+  // 頂部狀態列
+  const secLeft = Math.max(0, Math.ceil(vortexFrames / 60));
+  drawOutlinedText(
+    `🌀 2D 墨水漩渦｜核心 HP ${Math.max(0, vortex2D.coreHP)}/${vortex2D.coreMaxHP}｜倒數 ${secLeft}s（撐過/擊散噴出 +120 分）`,
+    width / 2, 96, 20, '#e0f2fe'
   );
-  if (subState !== 'DARK_MAGE') return;
-  const bw = min(width - 40, 720), bx = (width - bw) / 2, by = 132;
-  fill(49, 16, 107, 240); stroke('#f43f5e'); strokeWeight(3); rect(bx, by, bw, 98, 18);
-  drawOutlinedText(`😈 壞魔法師出現（本局唯一一次）！連按 [空白鍵] 射擊（HP ${mageHP}/${mageMaxHP}）`, width / 2, by + 32, 20, '#fde047');
-  const barW = bw - 60, barX = bx + 30, barY = by + 60;
-  fill('#1e1b4b'); rect(barX, barY, barW, 20, 10); fill('#f43f5e'); rect(barX, barY, barW * Math.max(0, mageHP / mageMaxHP), 20, 10);
-  shootBtnRect = { x: width / 2 - 135, y: height - 154, w: 270, h: 64 };
-  fill('#7c3aed'); stroke('#fde047'); strokeWeight(3); rect(shootBtnRect.x, shootBtnRect.y, shootBtnRect.w, shootBtnRect.h, 16);
-  drawOutlinedText('⚡ 發射魔法 [空白鍵]', width / 2, shootBtnRect.y + 32, 22, '#fff');
+
+  shootBtnRect = { x: width / 2 - 140, y: height - 92, w: 280, h: 62 };
+  fill('#7c3aed'); stroke('#fde047'); strokeWeight(3);
+  rect(shootBtnRect.x, shootBtnRect.y, shootBtnRect.w, shootBtnRect.h, 16);
+  drawOutlinedText('⚡ 打擊漩渦 [空白鍵]', width / 2, shootBtnRect.y + 31, 21, '#fff');
+
+  if (vortexBlindFrames > 0) {
+    fill(15, 23, 42, 125);
+    rect(0, 0, width, height);
+    drawOutlinedText('💧 被吸中震飛！短暫模糊中，快射擊核心！', width / 2 + sin(frameCount * 0.7) * 10, height * 0.5, 26, '#fde047');
+  }
+
+  if (vortex2D.cleared) {
+    drawOutlinedText('💎 墨水漩渦解除！噴出 +120 分，跳回 3D 畫面…', width / 2, height * 0.25, 32, '#4ade80');
+    vortex2D.clearTimer--;
+    if (vortex2D.clearTimer <= 0) {
+      vortexFrames = 0;
+      vortex2D.orbs = [];
+      vortex2D.shots = [];
+      prankBannerFrames = 240;
+      prankBannerText = '💎 墨水漩渦完成打擊！噴出 +120 分並回到 3D 校園！';
+      subState = 'ROAM';
+    }
+  }
+  pop();
 }
 
 function updateMovement() {
@@ -404,11 +716,20 @@ function updateMovement() {
   if (mag > 0.05) ThreeStage.movePlayerBy(dx / Math.max(1, mag), dz / Math.max(1, mag), 0.62);
 }
 
+function drawCompactHUD() {
+  fill(30, 14, 72, 225); stroke('#fde047'); strokeWeight(2.5); rect(14, 14, 310, 52, 16);
+  textAlign(LEFT, CENTER);
+  drawOutlinedText(`${playerName}｜${'❤️'.repeat(max(0, lives))}｜${score}分`, 28, 40, 17, '#fde047');
+  textAlign(CENTER, CENTER);
+}
+
 function drawHUD() {
-  const clearedCount = npcCleared.filter(Boolean).length, w = min(width - 210, 620);
+  const clearedCount = npcCleared.filter(Boolean).length;
+  const w = min(width - 210, 620);
   fill(30, 14, 72, 225); stroke('#fde047'); strokeWeight(2.5); rect(14, 14, w, 54, 16);
   textAlign(LEFT, CENTER);
-  drawOutlinedText(`${playerName}｜分數 ${score}｜${'❤️'.repeat(max(0, lives))}｜封印 ${clearedCount}/${REQUIRED_CLEAR_COUNT}（共6位）`, 28, 41, 19, '#fde047');
+  const label = `${playerName}｜分數 ${score}｜${'❤️'.repeat(max(0, lives))}｜封印 ${clearedCount}/${REQUIRED_CLEAR_COUNT}（共 10 位）`;
+  drawOutlinedText(label, 28, 41, 19, '#fde047');
   textAlign(CENTER, CENTER);
 }
 
@@ -418,7 +739,9 @@ function drawMiniMap() {
   QUESTIONERS.forEach((q, i) => {
     const nx = mx + ((q.worldPos.x + snap.bounds) / span) * (size - 24) + 12;
     const ny = my + ((q.worldPos.z + snap.bounds) / span) * (size - 24) + 12;
-    fill(npcCleared[i] ? '#4ade80' : q.color); noStroke(); circle(nx, ny, 10);
+    fill(npcCleared[i] ? '#4ade80' : (q.color || '#f97316'));
+    stroke('#090d1a'); strokeWeight(2);
+    circle(nx, ny, 11);
   });
   const px = mx + ((snap.player.x + snap.bounds) / span) * (size - 24) + 12;
   const py = my + ((snap.player.z + snap.bounds) / span) * (size - 24) + 12;
@@ -426,65 +749,195 @@ function drawMiniMap() {
 }
 
 function drawNearbyPrompt() {
-  const idx = ThreeStage.getNearestQuestioner(6.4), bw = min(width - 44, 840), bx = (width - bw) / 2, by = height - 162;
+  const idx = ThreeStage.getNearestQuestioner(6.4), bw = min(width - 44, 860), bx = (width - bw) / 2, by = height - 162;
   fill(49, 16, 107, 245); stroke('#fde047'); strokeWeight(4); rect(bx, by, bw, 76, 18);
-  if (idx === -1) { drawOutlinedText('超大書卷園區出發！6 位教授中任 4 位過關即可達成任務', width / 2, by + 38, 21, '#fef08a'); return; }
+  if (idx === -1) {
+    const hasMissingCabin = typeof ThreeStage.hasCabinMesh === 'function'
+      ? QUESTIONERS.some((_, i) => !ThreeStage.hasCabinMesh(i))
+      : false;
+    const msg = hasMissingCabin
+      ? '⚠️ 偵測到部分小木屋 3D 模型未掛載（小地圖仍可定位），可先靠近教授點按 [空白鍵] 挑戰'
+      : '160×160 書卷園區出發！10 位教授中任 4 位過關即可達成任務';
+    drawOutlinedText(msg, width / 2, by + 38, hasMissingCabin ? 18 : 21, '#fef08a');
+    return;
+  }
   const q = QUESTIONERS[idx];
   drawOutlinedText(npcCleared[idx] ? `✨ ${q.name}（${q.zone}）已解鎖！` : `🏠 按 [空白鍵] 或點擊此處挑戰 ${q.name}（${q.role}）`, width / 2, by + 38, 24, '#fffbeb');
 }
 
-function prepareCardPick() {
-  cardOrder = [0, 1, 2];
-  cardsShuffledThisRound = false;
-  if (shuffleCardsNext) {
-    for (let i = cardOrder.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [cardOrder[i], cardOrder[j]] = [cardOrder[j], cardOrder[i]];
-    }
-    shuffleCardsNext = false;
-    cardsShuffledThisRound = true;
-  }
-}
+function prepareCardPick() { cardOrder = [0, 1, 2]; }
 
 function handleInteractAction() {
   if (sceneState !== 'STAGE') return;
   if (subState === 'ROAM') {
     const idx = ThreeStage.getNearestQuestioner(6.4);
     if (idx !== -1 && !npcCleared[idx]) {
-      activeNpcIndex = idx; catVisibleInModal = false; showHintText = ''; writeStrokes = []; currentStroke = []; selfCheckedChinese = false;
+      activeNpcIndex = idx; catVisibleInModal = false; showHintText = ''; resetChineseCheckState();
       prepareCardPick(); subState = 'CARD_PICK'; lockInteract(200); AudioEngine.sfxDraw();
     }
   } else if (subState === 'FEEDBACK') advanceAfterFeedback();
 }
 
-function drawCardPickModal() {
-  fill(15, 8, 38, 225); rect(0, 0, width, height);
-  const q = QUESTIONERS[activeNpcIndex];
-  drawOutlinedText(`${q.name}（${q.zone}）— 挑一張魔法牌抽題！`, width / 2, height * 0.18, 30, '#fde047');
-  drawOutlinedText(
-    cardsShuffledThisRound
-      ? `🎐 書靈已洗牌！目前連擊：${npcStreak[activeNpcIndex]} / 2`
-      : `目前連擊：${npcStreak[activeNpcIndex]} / 2`,
-    width / 2, height * 0.25, 21, '#67e8f9'
-  );
-  cardRects = [];
-  const cw = min(185, width * 0.28), ch = cw * 1.42, gap = 26, startX = (width - (cw * 3 + gap * 2)) / 2, y = height * 0.54 - ch / 2;
-  for (let i = 0; i < 3; i++) {
-    const cardId = cardOrder[i], x = startX + i * (cw + gap); cardRects.push({ x, y, w: cw, h: ch, idx: cardId });
-    const hover = mouseX >= x && mouseX <= x + cw && mouseY >= y && mouseY <= y + ch;
-    fill(hover ? '#7c3aed' : '#31106b'); stroke(cardsShuffledThisRound ? '#67e8f9' : '#fde047'); strokeWeight(4); rect(x, y + (hover ? -12 : 0), cw, ch, 20);
-    drawOutlinedText(cardsShuffledThisRound ? '🎐' : '✦', x + cw / 2, y + (hover ? -12 : 0) + ch * 0.45, 56, '#fde047');
-    drawOutlinedText(`符印 #${cardId + 1}`, x + cw / 2, y + (hover ? -12 : 0) + ch - 34, 22, '#ffffff');
+function maybeTriggerPrank() {
+  if (subState !== 'ROAM' || activeSurpriseMode !== 'NONE') return;
+  if (prankCooldownFrames > 0) { prankCooldownFrames--; return; }
+  if (vortexCooldownFrames > 0) vortexCooldownFrames--;
+
+  const moving = Math.hypot(joyVec.x, joyVec.y) > 0.15 || keysHeld['ArrowUp'] || keysHeld['ArrowDown'] || keysHeld['ArrowLeft'] || keysHeld['ArrowRight'];
+  if (moving && Math.random() < 0.0045) {
+    prankCooldownFrames = 2400;
+    vortexCooldownFrames = Math.max(vortexCooldownFrames, 1800);
+    prankBannerFrames = 260;
+    activeSurpriseMode = 'STAR_RESONANCE';
+    resonanceCardSlot = floor(Math.random() * 3);
+    prankBannerText = '🌟 星辰共鳴！下一輪有一張發光「高難度挑戰牌」（+360 分 / 錯扣 2 血）';
+    AudioEngine.sfxCorrect();
   }
 }
 
-function pickCardAndDrawQuestion(cardIdx) {
+function maybeTriggerVortex() {
+  if (subState !== 'ROAM' || prankBannerFrames > 150) return;
+  if (vortexCooldownFrames > 0) { vortexCooldownFrames--; return; }
+  if (prankCooldownFrames > 1400) return;
+
+  const moving = Math.hypot(joyVec.x, joyVec.y) > 0.15 || keysHeld['ArrowUp'] || keysHeld['ArrowDown'] || keysHeld['ArrowLeft'] || keysHeld['ArrowRight'];
+  if (moving && Math.random() < 0.0048) {
+    vortexCooldownFrames = 4200;
+    prankCooldownFrames = Math.max(prankCooldownFrames, 1900);
+    enterVortex2D();
+  }
+}
+
+function drawPrankBanner() {
+  if (prankBannerFrames <= 0 || !prankBannerText) return;
+  const bw = min(width - 48, 740), bx = (width - bw) / 2, by = 78;
+  fill(30, 27, 75, 238); stroke('#fde047'); strokeWeight(2.5); rect(bx, by, bw, 44, 12);
+  drawOutlinedText(prankBannerText, width / 2, by + 22, 17, '#fef08a');
+}
+
+function maybeTriggerDarkMage() {
+  if (darkMageEncountered) return;
+  if (mageWarmupFrames > 0) { mageWarmupFrames--; return; }
+  if (ThreeStage.getNearestQuestioner(9.0) !== -1) return;
+  const moving = Math.hypot(joyVec.x, joyVec.y) > 0.15 || keysHeld['ArrowUp'] || keysHeld['ArrowDown'] || keysHeld['ArrowLeft'] || keysHeld['ArrowRight'];
+  if (moving && Math.random() < 0.014) {
+    darkMageEncountered = true;
+    mageWarningFrames = 120;
+    subState = 'MAGE_WARNING';
+    AudioEngine.sfxWrong();
+  }
+}
+
+function drawMageWarning() {
+  const progress = 1 - mageWarningFrames / 120;
+  fill(5, 3, 14, Math.min(242, Math.floor(145 + progress * 97))); rect(0, 0, width, height);
+  drawOutlinedText('⚠️ 黑暗氣息逼近…', width / 2, height * 0.38, 48, '#f43f5e');
+  drawOutlinedText('壞魔法師即將在 3D 現身並攻擊！準備連按 [空白鍵]！', width / 2, height * 0.51, 28, '#fde047');
+  drawOutlinedText(`倒數 ${Math.max(1, Math.ceil(mageWarningFrames / 60))} 秒`, width / 2, height * 0.62, 26, '#e2e8f0');
+  mageWarningFrames--;
+  if (mageWarningFrames <= 0) {
+    mageHP = mageMaxHP;
+    mageAttackCooldown = 95;
+    playerInvulnFrames = 65;
+    subState = 'DARK_MAGE';
+    ThreeStage.spawnDarkMage();
+  }
+}
+
+function drawDarkMageBattle() {
+  if (mageAttackCooldown > 0) mageAttackCooldown--;
+  else {
+    mageAttackCooldown = 105;
+    ThreeStage.spawnEnemyMagic();
+  }
+  ThreeStage.stepCombat(
+    () => {
+      if (subState !== 'DARK_MAGE') return;
+      mageHP--; score += 40; AudioEngine.sfxCorrect();
+      if (typeof ThreeStage.triggerMageHitFlash === 'function') ThreeStage.triggerMageHitFlash();
+      if (mageHP <= 0) {
+        ThreeStage.clearDarkMage();
+        keysHeld['Space'] = false;
+        lockInteract(260);
+        score += 200;
+        feedbackIsGood = true;
+        feedbackText = '太棒了！你連射魔法擊退壞魔法師（+400 分，本局已不再出現）！';
+        subState = 'FEEDBACK';
+      }
+    },
+    () => {
+      if (subState !== 'DARK_MAGE' || playerInvulnFrames > 0) return;
+      lives--; playerInvulnFrames = 75; AudioEngine.sfxWrong();
+      if (lives <= 0) {
+        ThreeStage.clearDarkMage();
+        keysHeld['Space'] = false;
+        finishGame(false);
+      }
+    }
+  );
+  if (subState !== 'DARK_MAGE') return;
+  const bw = min(width - 40, 720), bx = (width - bw) / 2, by = 128;
+  fill(49, 16, 107, 232); stroke('#f43f5e'); strokeWeight(3); rect(bx, by, bw, 88, 18);
+  drawOutlinedText(`😈 壞魔法師主動攻擊中！連按 [空白鍵] 射擊（HP ${mageHP}/${mageMaxHP}）`, width / 2, by + 28, 19, '#fde047');
+  const barW = bw - 60, barX = bx + 30, barY = by + 54;
+  fill('#1e1b4b'); rect(barX, barY, barW, 20, 10); fill('#f43f5e'); rect(barX, barY, barW * Math.max(0, mageHP / mageMaxHP), 20, 10);
+  shootBtnRect = { x: width / 2 - 135, y: height - 106, w: 270, h: 64 };
+  fill('#7c3aed'); stroke('#fde047'); strokeWeight(3); rect(shootBtnRect.x, shootBtnRect.y, shootBtnRect.w, shootBtnRect.h, 16);
+  drawOutlinedText('⚡ 發射魔法 [空白鍵]', width / 2, shootBtnRect.y + 32, 22, '#fff');
+}
+
+function drawCardPickModal() {
+  fill(15, 8, 38, 225); rect(0, 0, width, height);
+  const q = QUESTIONERS[activeNpcIndex];
+  drawOutlinedText(`${q.name}（${q.zone}）— 挑一張魔法牌隨機抽題！`, width / 2, height * 0.18, 30, '#fde047');
+  const subtitle = activeSurpriseMode === 'STAR_RESONANCE'
+    ? `🌟 星辰共鳴中！發光牌為「高難度挑戰」（+360 分 / 錯扣 2 血）｜連擊：${npcStreak[activeNpcIndex]} / 2`
+    : `目前連擊：${npcStreak[activeNpcIndex]} / 2`;
+  drawOutlinedText(subtitle, width / 2, height * 0.25, 20, '#67e8f9');
+
+  cardRects = [];
+  const cw = min(185, width * 0.28), ch = cw * 1.42, gap = 26, startX = (width - (cw * 3 + gap * 2)) / 2, y = height * 0.54 - ch / 2;
+  for (let i = 0; i < 3; i++) {
+    const cardId = cardOrder[i], x = startX + i * (cw + gap); cardRects.push({ x, y, w: cw, h: ch, idx: cardId, slot: i });
+    const hover = mouseX >= x && mouseX <= x + cw && mouseY >= y && mouseY <= y + ch;
+    const isHighlighted = activeSurpriseMode === 'STAR_RESONANCE' && i === resonanceCardSlot;
+    fill(hover ? '#7c3aed' : (isHighlighted ? '#581c87' : '#31106b'));
+    stroke(isHighlighted ? '#fb7185' : '#fde047');
+    strokeWeight(isHighlighted ? 5 : 4);
+    rect(x, y + (hover ? -12 : 0), cw, ch, 20);
+    const icon = isHighlighted ? '🔥' : '✦';
+    drawOutlinedText(icon, x + cw / 2, y + (hover ? -12 : 0) + ch * 0.43, 54, '#fde047');
+    drawOutlinedText(isHighlighted ? '高難度挑戰' : `符印 #${cardId + 1}`, x + cw / 2, y + (hover ? -12 : 0) + ch - 34, isHighlighted ? 19 : 22, '#ffffff');
+  }
+}
+
+function pickCardAndDrawQuestion(cardIdx, slot = 0) {
   AudioEngine.sfxDraw();
-  const qSet = QUESTIONERS[activeNpcIndex].questions, used = usedQuestionIdx[activeNpcIndex] || [];
-  let qIdx = (cardIdx + npcStreak[activeNpcIndex]) % qSet.length;
-  if (used.includes(qIdx)) { const next = qSet.findIndex((_, i) => !used.includes(i)); qIdx = next !== -1 ? next : 0; }
+  const isGlowingChallenge = activeSurpriseMode === 'STAR_RESONANCE' && slot === resonanceCardSlot;
+
+  const qSet = QUESTIONERS[activeNpcIndex].questions;
+  let used = usedQuestionIdx[activeNpcIndex] || [];
+  let available = qSet.map((_, i) => i).filter((i) => !used.includes(i));
+  if (available.length === 0) {
+    used = [];
+    available = qSet.map((_, i) => i);
+  }
+  const offset = (cardIdx + npcStreak[activeNpcIndex] * 2 + (isGlowingChallenge ? 1 : 0)) % available.length;
+  const qIdx = available[(Math.floor(Math.random() * available.length) + offset) % available.length];
   usedQuestionIdx[activeNpcIndex] = [...used, qIdx];
-  currentQuestion = qSet[qIdx]; catVisibleInModal = false; showHintText = ''; writeStrokes = []; currentStroke = []; selfCheckedChinese = false;
+
+  const prepared = shuffleQuestionOptionsLocal(qSet[qIdx]);
+  currentQuestion = {
+    ...prepared,
+    __hardChallenge: isGlowingChallenge,
+    __rewardScore: isGlowingChallenge ? 360 : 150,
+    __penaltyLives: isGlowingChallenge ? 2 : 1
+  };
+  if (isGlowingChallenge) {
+    activeSurpriseMode = 'NONE';
+    resonanceCardSlot = -1;
+  }
+  catVisibleInModal = false; showHintText = ''; resetChineseCheckState();
   subState = 'QUESTION';
 }
 
@@ -502,16 +955,70 @@ function drawLyingCatBig(x, y, msg) {
   drawWrappedInBox(`🐱 ${msg}`, bx, by, bw, bh, 15, '#090d1a');
 }
 
+function drawCheckDogBig(x, y, targetChar) {
+  if (!targetChar) return;
+  dogRunProgress = min(1, dogRunProgress + 0.095);
+  const eased = 1 - Math.pow(1 - dogRunProgress, 3);
+  const startX = width + 140;
+  const dx = lerp(startX, x, eased);
+  const hop = abs(sin(frameCount * 0.28)) * (1 - eased * 0.55) * 18;
+  const tailWag = sin(frameCount * 0.42) * 22;
+
+  const bw = 204, bh = 90, bx = dx - bw / 2, by = y - 172;
+  fill(255, 241, 242, 254); stroke('#f472b6'); strokeWeight(4); rect(bx, by, bw, bh, 22);
+  drawOutlinedText(`✨ 正確字：${targetChar}`, dx, by + bh / 2, 29, '#831843', '#fbcfe8', 2);
+
+  const sparkle = sin(frameCount * 0.2) * 4;
+  drawOutlinedText('✦', dx - 76, by + 16 + sparkle, 18, '#fde047', '#be185d', 2);
+  drawOutlinedText('♡', dx + 78, by + 18 - sparkle, 18, '#fb7185', '#831843', 2);
+
+  push(); translate(dx, y - hop);
+  noFill(); stroke('#fb923c'); strokeWeight(9); strokeCap(ROUND);
+  bezier(-42, 16, -78, 2 + tailWag, -92, -24 + tailWag, -76, -38 + tailWag);
+  fill('#fff7ed'); stroke('#1e1b4b'); strokeWeight(4);
+  ellipse(0, 22, 110, 54);
+  fill('#fed7aa'); ellipse(0, 28, 62, 26);
+
+  const legSwing = sin(frameCount * 0.32) * (1 - eased * 0.65) * 10;
+  fill('#fdba74');
+  rect(-34, 36, 16, 22 + legSwing, 8);
+  rect(-10, 36, 16, 22 - legSwing, 8);
+  rect(16, 36, 16, 22 + legSwing, 8);
+
+  fill('#fff7ed'); ellipse(14, 0, 74, 62);
+  fill('#f472b6');
+  ellipse(-16, 6, 22, 42);
+  ellipse(44, 6, 22, 42);
+  fill('#fda4af'); noStroke();
+  ellipse(-4, 10, 14, 9);
+  ellipse(31, 10, 14, 9);
+
+  fill('#1e1b4b');
+  circle(2, -4, 9); circle(24, -4, 9);
+  fill('#ffffff');
+  circle(0, -7, 3.5); circle(22, -7, 3.5);
+  fill('#fb7185');
+  ellipse(13, 6, 12, 9);
+  noFill(); stroke('#1e1b4b'); strokeWeight(2.5);
+  arc(8, 12, 10, 8, 0, PI);
+  arc(18, 12, 10, 8, 0, PI);
+  fill('#fb7185'); noStroke();
+  rect(9, 15, 10, 13, 6);
+  pop();
+}
+
 function drawQuestionModal() {
   fill(15, 8, 38, 228); rect(0, 0, width, height);
   const q = QUESTIONERS[activeNpcIndex], isChinese = q.subject === 'ZH';
   const boxW = isChinese ? min(width * 0.94, 920) : min(width * 0.92, 760), boxH = min(height * 0.84, 580);
   const bx = (width - boxW) / 2, by = (height - boxH) / 2;
 
-  fill('#1e1b4b'); stroke('#fde047'); strokeWeight(4); rect(bx, by, boxW, boxH, 24);
-  drawOutlinedText(`連擊：${npcStreak[activeNpcIndex]} / 2 ｜ Mochi 提示剩餘：${2 - npcHintsUsed[activeNpcIndex]} 次`, bx + boxW * 0.36, by + 36, 20, '#fde047');
+  fill('#1e1b4b'); stroke(currentQuestion.__hardChallenge ? '#fb7185' : '#fde047'); strokeWeight(4); rect(bx, by, boxW, boxH, 24);
+  const headerTag = currentQuestion.__hardChallenge ? '🔥 高難度挑戰（+360 / 錯扣2血）｜' : '';
+  drawOutlinedText(`${headerTag}連擊：${npcStreak[activeNpcIndex]} / 2 ｜ 提示剩餘：${2 - npcHintsUsed[activeNpcIndex]} 次`, bx + boxW * 0.36, by + 36, 18, '#fde047');
   drawOutlinedText(currentQuestion.prompt, bx + boxW * 0.36, by + 92, min(22, boxW * 0.028), '#ffffff');
 
+  const labels = ['A', 'B', 'C', 'D'];
   const leftW = isChinese ? boxW * 0.62 : boxW - 64;
   optionRects = [];
   currentQuestion.options.forEach((opt, i) => {
@@ -519,30 +1026,57 @@ function drawQuestionModal() {
     optionRects.push({ x: bx + 28, y: oy, w: leftW - 24, h: 52, idx: i });
     const hover = mouseX >= bx + 28 && mouseX <= bx + 28 + leftW - 24 && mouseY >= oy && mouseY <= oy + 52;
     fill(hover ? '#ec4899' : '#312e81'); stroke(hover ? '#fde047' : '#a5b4fc'); strokeWeight(3); rect(bx + 28, oy, leftW - 24, 52, 14);
-    drawOutlinedText(`${i + 1}. ${opt}`, bx + 28 + (leftW - 24) / 2, oy + 26, 20, '#fffbeb');
+    drawOutlinedText(`${labels[i] || i + 1}. ${opt}`, bx + 28 + (leftW - 24) / 2, oy + 26, 20, '#fffbeb');
   });
 
-  writePadRect = null; clearPadRect = null; selfCheckRect = null;
+  writePadRect = null; clearPadRect = null; selfCheckBtnRect = null; selfCheckRightRect = null; selfCheckWrongRect = null;
   if (isChinese) {
-    const px = bx + leftW + 14, py = by + 128, pw = boxW - leftW - 42, ph = 215;
+    const px = bx + leftW + 14, py = by + 122, pw = boxW - leftW - 42, ph = 166;
     writePadRect = { x: px, y: py, w: pw, h: ph };
-    fill('#fefce8'); stroke(writeStrokes.length > 0 || selfCheckedChinese ? '#4ade80' : '#f59e0b'); strokeWeight(3); rect(px, py, pw, ph, 16);
+    const borderCol = chineseSelfGrade === 'right' ? '#4ade80' : chineseSelfGrade === 'wrong' ? '#f43f5e' : chineseInspectionStarted ? '#38bdf8' : '#f59e0b';
+    fill('#fefce8'); stroke(borderCol); strokeWeight(3); rect(px, py, pw, ph, 16);
 
-    const ready = writeStrokes.length > 0 || selfCheckedChinese;
-    drawOutlinedText(ready ? '✍️ 已完成手寫／自我檢核，可選答案' : '✍️ 手寫作答儀式（自由寫或點下方檢核）', px + pw / 2, py - 18, 15, ready ? '#4ade80' : '#fde047');
+    const statusLabel = !chineseInspectionStarted
+      ? '✍️ 寫完後按下方「開始檢核」讓狗狗舉字'
+      : chineseSelfGrade === 'right'
+        ? '✅ 已勾選寫對（仍需選對選項）'
+        : chineseSelfGrade === 'wrong'
+          ? '❌ 已勾選沒寫對（結算扣血）'
+          : '🐶 萌狗已舉出參考字，請勾選寫對或沒寫對';
+    drawOutlinedText(statusLabel, px + pw / 2, py - 18, 14, borderCol);
 
     push(); stroke('#0f172a'); strokeWeight(8); strokeCap(ROUND); strokeJoin(ROUND); noFill();
     for (const st of writeStrokes) { beginShape(); for (const pt of st) vertex(pt.x, pt.y); endShape(); }
     if (currentStroke.length) { beginShape(); for (const pt of currentStroke) vertex(pt.x, pt.y); endShape(); }
     pop();
 
-    selfCheckRect = { x: px, y: py + ph + 10, w: pw, h: 38 };
-    fill(selfCheckedChinese ? '#166534' : '#312e81'); stroke('#fde047'); strokeWeight(2); rect(selfCheckRect.x, selfCheckRect.y, selfCheckRect.w, selfCheckRect.h, 10);
-    drawOutlinedText(selfCheckedChinese ? '☑ 已自我檢核字形' : '☐ 我已寫完／自我檢核', selfCheckRect.x + selfCheckRect.w / 2, selfCheckRect.y + 19, 15, '#fef08a');
+    selfCheckBtnRect = { x: px, y: py + ph + 8, w: pw, h: 36 };
+    fill(chineseInspectionStarted ? '#0369a1' : '#7c3aed');
+    stroke('#fde047'); strokeWeight(2);
+    rect(selfCheckBtnRect.x, selfCheckBtnRect.y, selfCheckBtnRect.w, selfCheckBtnRect.h, 10);
+    drawOutlinedText(chineseInspectionStarted ? '🐶 萌狗已舉出參考字' : '🔍 開始檢核（萌狗舉字）', selfCheckBtnRect.x + pw / 2, selfCheckBtnRect.y + 18, 14, '#fff');
 
-    clearPadRect = { x: px, y: py + ph + 54, w: pw, h: 36 };
+    const gap = 8, halfW = (pw - gap) / 2;
+    selfCheckRightRect = { x: px, y: py + ph + 50, w: halfW, h: 36 };
+    selfCheckWrongRect = { x: px + halfW + gap, y: py + ph + 50, w: halfW, h: 36 };
+
+    fill(chineseSelfGrade === 'right' ? '#15803d' : '#1e293b');
+    stroke(chineseSelfGrade === 'right' ? '#86efac' : '#fde047'); strokeWeight(2);
+    rect(selfCheckRightRect.x, selfCheckRightRect.y, selfCheckRightRect.w, selfCheckRightRect.h, 10);
+    drawOutlinedText(chineseSelfGrade === 'right' ? '☑ 寫對了' : '☐ 寫對了', selfCheckRightRect.x + halfW / 2, selfCheckRightRect.y + 18, 14, chineseInspectionStarted ? '#fff' : '#94a3b8');
+
+    fill(chineseSelfGrade === 'wrong' ? '#b91c1c' : '#1e293b');
+    stroke(chineseSelfGrade === 'wrong' ? '#fca5a5' : '#f43f5e'); strokeWeight(2);
+    rect(selfCheckWrongRect.x, selfCheckWrongRect.y, selfCheckWrongRect.w, selfCheckWrongRect.h, 10);
+    drawOutlinedText(chineseSelfGrade === 'wrong' ? '☑ 沒寫對' : '☐ 沒寫對', selfCheckWrongRect.x + halfW / 2, selfCheckWrongRect.y + 18, 14, chineseInspectionStarted ? '#fff' : '#94a3b8');
+
+    clearPadRect = { x: px, y: py + ph + 92, w: pw, h: 34 };
     fill('#334155'); stroke('#94a3b8'); strokeWeight(2); rect(clearPadRect.x, clearPadRect.y, clearPadRect.w, clearPadRect.h, 10);
-    drawOutlinedText('清除重寫', clearPadRect.x + clearPadRect.w / 2, clearPadRect.y + 18, 15, '#fff');
+    drawOutlinedText('清除重寫', clearPadRect.x + clearPadRect.w / 2, clearPadRect.y + 17, 14, '#fff');
+
+    if (revealChineseAnswer && currentQuestion.targetChar) {
+      drawCheckDogBig(min(width - 115, bx + boxW + 14), by + 188, currentQuestion.targetChar);
+    }
   }
 
   const hw = 240, hh = 46, hx = bx + boxW * 0.36 - hw / 2, hy = by + boxH - 64;
@@ -552,38 +1086,97 @@ function drawQuestionModal() {
   if (catVisibleInModal && showHintText) drawLyingCatBig(min(width - 140, bx + boxW + 20), by + boxH - 36, showHintText);
 }
 
+function buildMeaningHint(question, subject) {
+  const targetChar = String(question?.targetChar || '').trim();
+  if (subject === 'ZH' && targetChar && DEFINITION_HINTS[targetChar]) {
+    return DEFINITION_HINTS[targetChar];
+  }
+  const ansText = String(question?.options?.[question.answer] || '').trim().toLowerCase();
+  if (ansText && DEFINITION_HINTS[ansText]) {
+    return DEFINITION_HINTS[ansText];
+  }
+  const explain = String(question?.explain || '').trim();
+  const explainLeaks =
+    (ansText && ansText.length >= 2 && explain.toLowerCase().includes(ansText)) ||
+    (subject === 'ZH' && targetChar && explain.includes(targetChar));
+  if (explain && !explainLeaks) return explain;
+  return subject === 'ZH'
+    ? '留意這個字常出現在哪種語境或成語搭配，先推敲意思再下筆。'
+    : '先理解句子的核心含義與詞性，再比對選項哪個最貼切。';
+}
+
+function sanitizeHint(hintText, question, subject) {
+  const ansText = String(question?.options?.[question.answer] || '').trim();
+  const targetChar = String(question?.targetChar || '').trim();
+  const text = String(hintText || '').trim();
+  const leaksAnswer =
+    (ansText && ansText.length >= 2 && text.toLowerCase().includes(ansText.toLowerCase())) ||
+    (subject === 'ZH' && targetChar && text.includes(targetChar));
+  if (!text || leaksAnswer) return buildMeaningHint(question, subject);
+  return text;
+}
+
 function triggerCatHint() {
   if (sceneState !== 'STAGE' || subState !== 'QUESTION' || !currentQuestion) return;
   catVisibleInModal = true; const used = npcHintsUsed[activeNpcIndex];
   if (used >= 2) { showHintText = '本關兩次提示都用完囉！'; AudioEngine.sfxClick(); return; }
-  showHintText = currentQuestion.hints[used] || currentQuestion.explain; npcHintsUsed[activeNpcIndex]++; AudioEngine.sfxHint();
+  const q = QUESTIONERS[activeNpcIndex];
+  const rawHint = used === 0
+    ? buildMeaningHint(currentQuestion, q?.subject)
+    : (currentQuestion.hints?.[1] || currentQuestion.hints?.[0] || buildMeaningHint(currentQuestion, q?.subject));
+  showHintText = sanitizeHint(rawHint, currentQuestion, q?.subject);
+  npcHintsUsed[activeNpcIndex]++; AudioEngine.sfxHint();
+}
+
+function applyAnswerResult(optIdx) {
+  const reward = currentQuestion.__rewardScore || 150;
+  const penalty = currentQuestion.__penaltyLives || 1;
+  if (optIdx === currentQuestion.answer) {
+    score += reward; npcStreak[activeNpcIndex]++; feedbackIsGood = true; AudioEngine.sfxCorrect();
+    if (npcStreak[activeNpcIndex] >= 2) {
+      npcCleared[activeNpcIndex] = true; usedQuestionIdx[activeNpcIndex] = [];
+      ThreeStage.updateClearedState(npcCleared);
+      feedbackText = currentQuestion.__hardChallenge
+        ? `🔥 高難度挑戰成功！+${reward} 分並解除 ${QUESTIONERS[activeNpcIndex].name} 封印！`
+        : `太厲害了！解除 ${QUESTIONERS[activeNpcIndex].name} 的封印（${npcCleared.filter(Boolean).length}/${REQUIRED_CLEAR_COUNT}）！`;
+    } else {
+      feedbackText = currentQuestion.__hardChallenge
+        ? `🔥 高難度答對（+${reward} 分）！再抽一張牌完成第 2 題！`
+        : '答對了（1/2）！再抽一張魔法牌完成第 2 題！';
+    }
+  } else {
+    lives -= penalty; npcStreak[activeNpcIndex] = 0; usedQuestionIdx[activeNpcIndex] = [];
+    feedbackIsGood = false; AudioEngine.sfxWrong();
+    feedbackText = currentQuestion.__hardChallenge
+      ? `💥 高難度挑戰失敗，扣 ${penalty} 血並重置連擊！`
+      : `選項不正確，扣 ${penalty} 血並重置連擊。${currentQuestion.explain}`;
+  }
+  subState = 'FEEDBACK'; lockInteract(220);
 }
 
 function answerQuestion(optIdx) {
   if (!currentQuestion) return;
   const q = QUESTIONERS[activeNpcIndex];
-  if (q.subject === 'ZH' && writeStrokes.length === 0 && !selfCheckedChinese) {
-    catVisibleInModal = true;
-    showHintText = '先在右方手寫板寫一下，或點「我已寫完／自我檢核」再作答！';
-    AudioEngine.sfxWrong();
-    return;
-  }
-
-  if (optIdx === currentQuestion.answer) {
-    score += 150; npcStreak[activeNpcIndex]++; feedbackIsGood = true; AudioEngine.sfxCorrect();
-    if (npcStreak[activeNpcIndex] >= 2) {
-      npcCleared[activeNpcIndex] = true; usedQuestionIdx[activeNpcIndex] = [];
-      ThreeStage.updateClearedState(npcCleared);
-      feedbackText = `太厲害了！解除 ${QUESTIONERS[activeNpcIndex].name} 的封印（${npcCleared.filter(Boolean).length}/${REQUIRED_CLEAR_COUNT}）！`;
-    } else {
-      feedbackText = '答對了（1/2）！再抽一張魔法牌完成第 2 題！';
+  if (q.subject === 'ZH') {
+    if (!chineseInspectionStarted) {
+      chineseInspectionStarted = true; revealChineseAnswer = true; catVisibleInModal = true;
+      showHintText = '萌狗已經跑出來舉字囉！對照完請勾選「寫對了」或「沒寫對」再作答！';
+      AudioEngine.sfxWrong(); return;
     }
-  } else {
-    lives -= 1; npcStreak[activeNpcIndex] = 0; usedQuestionIdx[activeNpcIndex] = [];
-    feedbackIsGood = false; AudioEngine.sfxWrong();
-    feedbackText = `選項不正確，扣 1 血並重置連擊。${currentQuestion.explain}`;
+    if (!chineseSelfGrade) {
+      revealChineseAnswer = true; catVisibleInModal = true;
+      showHintText = `請先勾選萌狗舉出的「${currentQuestion.targetChar || ''}」是寫對了還是沒寫對！`;
+      AudioEngine.sfxWrong(); return;
+    }
+    if (chineseSelfGrade === 'wrong') {
+      const penalty = currentQuestion.__penaltyLives || 1;
+      lives -= penalty; npcStreak[activeNpcIndex] = 0; usedQuestionIdx[activeNpcIndex] = [];
+      feedbackIsGood = false; AudioEngine.sfxWrong();
+      feedbackText = `自我檢核為「沒寫對」，扣 ${penalty} 血並重置連擊。參考字「${currentQuestion.targetChar || ''}」：${currentQuestion.explain}`;
+      subState = 'FEEDBACK'; lockInteract(220); return;
+    }
   }
-  subState = 'FEEDBACK'; lockInteract(220);
+  applyAnswerResult(optIdx);
 }
 
 function drawFeedbackModal() {
@@ -597,7 +1190,7 @@ function advanceAfterFeedback() {
   if (lives <= 0) { finishGame(false); return; }
   if (npcCleared.filter(Boolean).length >= REQUIRED_CLEAR_COUNT) { finishGame(true); return; }
   if (activeNpcIndex !== -1 && feedbackIsGood && !npcCleared[activeNpcIndex]) {
-    catVisibleInModal = false; showHintText = ''; writeStrokes = []; currentStroke = []; selfCheckedChinese = false;
+    catVisibleInModal = false; showHintText = ''; resetChineseCheckState();
     prepareCardPick(); subState = 'CARD_PICK'; lockInteract(200); AudioEngine.sfxDraw();
   } else {
     if (activeNpcIndex !== -1) ThreeStage.stepOutOfCabin(activeNpcIndex);
@@ -606,43 +1199,70 @@ function advanceAfterFeedback() {
 }
 
 function finishGame(isWin) {
-  sceneState = 'ENDING';
+  sceneState = 'ENDING'; syncP5PointerEvents();
+  vortexBlindFrames = 0; syncBlurClass();
   document.getElementById('touch-controls').classList.remove('active');
   document.getElementById('ending-modal').classList.remove('hidden');
   ThreeStage.setEnding(isWin ? 'win' : 'lose'); AudioEngine.setBGM(isWin ? 'win' : 'lose');
   document.getElementById('ending-title').textContent = isWin ? '🎉 成功結局：達成 4 位教授封印！' : '🌫️ 失敗結局：文法霧霾籠罩學院';
   document.getElementById('ending-desc').textContent = isWin ? `${playerName} 已完成至少 4 位教授的考驗！` : `${playerName} 的魔力耗盡了，再試一次一定能過關！`;
-  document.getElementById('ending-stats').innerHTML = `<div>冒險者：${playerName}</div><div>服裝：${selectedOutfit.name}</div><div>最終分數：${score}</div><div>解除封印：${npcCleared.filter(Boolean).length} / ${REQUIRED_CLEAR_COUNT}（共 6 位）</div>`;
+  document.getElementById('ending-stats').innerHTML = `<div>冒險者：${playerName}</div><div>服裝：${selectedOutfit.name}</div><div>最終分數：${score}</div><div>解除封印：${npcCleared.filter(Boolean).length} / ${REQUIRED_CLEAR_COUNT}（共 10 位）</div>`;
 }
 
 function restartGame() {
   score = 0; lives = 4;
   npcCleared = QUESTIONERS.map(() => false); npcStreak = QUESTIONERS.map(() => 0); npcHintsUsed = QUESTIONERS.map(() => 0);
   usedQuestionIdx = {}; activeNpcIndex = -1; currentQuestion = null;
-  catVisibleInModal = false; showHintText = ''; writeStrokes = []; currentStroke = []; selfCheckedChinese = false;
+  catVisibleInModal = false; showHintText = ''; resetChineseCheckState();
   darkMageEncountered = false; mageWarmupFrames = 1500; mageWarningFrames = 0; playerInvulnFrames = 0; interactLockUntil = 0;
-  prankCooldownFrames = 2100; fogCooldownFrames = 3300; prankBannerFrames = 0; prankBannerText = '';
-  shuffleCardsNext = false; cardsShuffledThisRound = false; fogFrames = 0; fogOrbCooldown = 0;
-  ThreeStage.resetPlayerWorld(); ThreeStage.updateClearedState(npcCleared); ThreeStage.setEnding(null);
+  prankCooldownFrames = 1900; vortexCooldownFrames = 3100; prankBannerFrames = 0; prankBannerText = '';
+  activeSurpriseMode = 'NONE'; resonanceCardSlot = -1;
+  vortexFrames = 0; vortexBlindFrames = 0; vortexOrbCooldown = 0; syncBlurClass();
+
+  if (typeof window.rebalanceQuestionersAnswers === 'function' && Array.isArray(window.QUESTIONERS)) {
+    window.rebalanceQuestionersAnswers(window.QUESTIONERS);
+  }
+
+  ThreeStage.resetPlayerWorld();
+  ensureCabinsNoOverlap();
+  ThreeStage.updateClearedState(npcCleared);
+  ThreeStage.setEnding(null);
+
   document.getElementById('ending-modal').classList.add('hidden');
-  document.getElementById('touch-controls').classList.add('active');
-  sceneState = 'STAGE'; subState = 'ROAM'; AudioEngine.setBGM('stage'); window.focus();
+  document.getElementById('touch-controls').classList.remove('active');
+  document.getElementById('intro-modal').classList.remove('hidden');
+
+  selectedOutfit = OUTFIT_POOL[0];
+  document.querySelectorAll('.outfit-btn').forEach((b, idx) => b.classList.toggle('active', idx === 0));
+  ThreeStage.setOutfit(selectedOutfit);
+  drawAvatarPreview();
+
+  sceneState = 'INTRO';
+  subState = 'ROAM';
+  syncP5PointerEvents();
+  AudioEngine.setBGM('intro');
 }
 
 function mousePressed() {
   if (sceneState !== 'STAGE' || !canInteract() || subState === 'MAGE_WARNING') return;
-  if (subState === 'DARK_MAGE') {
+  if (subState === 'DARK_MAGE' || subState === 'VORTEX_2D') {
     if (shootBtnRect && mouseX >= shootBtnRect.x && mouseX <= shootBtnRect.x + shootBtnRect.w && mouseY >= shootBtnRect.y && mouseY <= shootBtnRect.y + shootBtnRect.h) triggerShootMagic();
     return;
   }
   if (subState === 'CARD_PICK') {
-    for (const c of cardRects) if (mouseX >= c.x && mouseX <= c.x + c.w && mouseY >= c.y && mouseY <= c.y + c.h) { pickCardAndDrawQuestion(c.idx); return; }
+    for (const c of cardRects) if (mouseX >= c.x && mouseX <= c.x + c.w && mouseY >= c.y && mouseY <= c.y + c.h) { pickCardAndDrawQuestion(c.idx, c.slot); return; }
   } else if (subState === 'QUESTION') {
-    if (selfCheckRect && mouseX >= selfCheckRect.x && mouseX <= selfCheckRect.x + selfCheckRect.w && mouseY >= selfCheckRect.y && mouseY <= selfCheckRect.y + selfCheckRect.h) {
-      selfCheckedChinese = !selfCheckedChinese; AudioEngine.sfxClick(); return;
+    if (selfCheckBtnRect && mouseX >= selfCheckBtnRect.x && mouseX <= selfCheckBtnRect.x + selfCheckBtnRect.w && mouseY >= selfCheckBtnRect.y && mouseY <= selfCheckBtnRect.y + selfCheckBtnRect.h) {
+      chineseInspectionStarted = true; revealChineseAnswer = true; AudioEngine.sfxClick(); return;
+    }
+    if (chineseInspectionStarted && selfCheckRightRect && mouseX >= selfCheckRightRect.x && mouseX <= selfCheckRightRect.x + selfCheckRightRect.w && mouseY >= selfCheckRightRect.y && mouseY <= selfCheckRightRect.y + selfCheckRightRect.h) {
+      chineseSelfGrade = 'right'; revealChineseAnswer = true; AudioEngine.sfxClick(); return;
+    }
+    if (chineseInspectionStarted && selfCheckWrongRect && mouseX >= selfCheckWrongRect.x && mouseX <= selfCheckWrongRect.x + selfCheckWrongRect.w && mouseY >= selfCheckWrongRect.y && mouseY <= selfCheckWrongRect.y + selfCheckWrongRect.h) {
+      chineseSelfGrade = 'wrong'; revealChineseAnswer = true; AudioEngine.sfxClick(); return;
     }
     if (clearPadRect && mouseX >= clearPadRect.x && mouseX <= clearPadRect.x + clearPadRect.w && mouseY >= clearPadRect.y && mouseY <= clearPadRect.y + clearPadRect.h) {
-      writeStrokes = []; currentStroke = []; selfCheckedChinese = false; AudioEngine.sfxClick(); return;
+      resetChineseCheckState(); AudioEngine.sfxClick(); return;
     }
     if (writePadRect && mouseX >= writePadRect.x && mouseX <= writePadRect.x + writePadRect.w && mouseY >= writePadRect.y && mouseY <= writePadRect.y + writePadRect.h) {
       isDrawingHandwriting = true; currentStroke = [{ x: mouseX, y: mouseY }]; return;
