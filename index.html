@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>魔法學院：四關語境救援</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script src="libraries/p5.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+</head>
+<body>
+  <div id="three-layer" aria-hidden="true"></div>
+  <div id="p5-layer"></div>
+
+  <button id="audio-toggle" class="audio-btn" type="button">🔊 音效開</button>
+
+  <!-- 開場：創角、換裝、規則與自主練習入口 -->
+  <section id="intro-modal" class="overlay-screen">
+    <div class="card intro-layout">
+      <div class="preview-panel">
+        <canvas id="avatar-preview" width="240" height="280"></canvas>
+        <div id="preview-caption" class="preview-caption">Lexi・星藍學院袍</div>
+      </div>
+
+      <div class="form-panel">
+        <h1>魔法學院：四關語境救援</h1>
+        <p class="story">
+          在 120×120 魔法校園中走動，可走進<strong>小木屋</strong>找 4 位教授抽牌連答 2 題。
+          其中兩關為<strong>國文手寫題</strong>，可用滑鼠寫出國字！
+        </p>
+
+        <div class="form-row">
+          <label for="player-name">冒險者暱稱</label>
+          <div class="name-group">
+            <input id="player-name" type="text" maxlength="12" value="Lexi" />
+            <button id="random-name-btn" type="button">隨機取名</button>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label>選擇冒險服裝</label>
+          <div id="outfit-picker" class="outfit-grid"></div>
+        </div>
+
+        <div class="rules-box">
+          <h2>操作與規則</h2>
+          <ul>
+            <li><strong>移動/互動：</strong>方向鍵或搖桿走動、<strong>空白鍵/點擊</strong>抽牌、<strong>數字鍵 1–4/點擊</strong>作答。</li>
+            <li><strong>國文手寫：</strong>遇到國文題時，可用滑鼠在手寫板寫出國字後再選答案。</li>
+            <li><strong>連擊：</strong>同關連對 2 題解鎖；答錯扣 1 血並歸零連擊。</li>
+          </ul>
+        </div>
+
+        <div class="intro-actions">
+          <button id="open-practice-btn" class="secondary-btn" type="button">📖 自主練習（全 8 題）</button>
+          <button id="start-game-btn" class="primary-btn" type="button">走進魔法學院</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 自主練習面板 -->
+  <section id="practice-modal" class="overlay-screen hidden">
+    <div class="card practice-card">
+      <div class="practice-header">
+        <h1>📖 自主練習（英文＋國文全 8 題）</h1>
+        <button id="close-practice-btn" class="secondary-btn" type="button">返回起始畫面</button>
+      </div>
+      <div id="practice-list" class="practice-list"></div>
+    </div>
+  </section>
+
+  <!-- 手機搖桿與按鈕 -->
+  <div id="touch-controls" class="touch-controls">
+    <div id="joystick-base" class="joystick-base">
+      <div id="joystick-knob" class="joystick-knob"></div>
+    </div>
+    <div class="touch-actions">
+      <button id="touch-hint-btn" class="touch-btn" type="button">🐱 提示 Mochi</button>
+      <button id="touch-interact-btn" class="touch-btn primary" type="button">互動 / 抽牌</button>
+    </div>
+  </div>
+
+  <!-- 結局面板 -->
+  <section id="ending-modal" class="overlay-screen hidden">
+    <div class="card">
+      <h1 id="ending-title">結局標題</h1>
+      <p id="ending-desc" class="story"></p>
+      <div id="ending-stats" class="stats-box"></div>
+      <button id="restart-btn" class="primary-btn" type="button">再玩一次</button>
+    </div>
+  </section>
+
+  <script src="./game-data.js"></script>
+  <script src="./audio-engine.js"></script>
+  <script src="./three-stage.js"></script>
+  <script src="./sketch.js"></script>
+</body>
+</html>
