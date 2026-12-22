@@ -10,7 +10,7 @@ const OUTFITS = [
 
 const REQUIRED_CLEAR_COUNT = 4;
 
-// 10 間小木屋（混亂排序、避開十字路口），每間 5 題，共 50 題
+// 備援題庫（當以 file:// 直接開啟、無法 fetch data/questions.csv 時使用）
 const QUESTIONERS = [
   {
     id: 0,
@@ -183,3 +183,114 @@ const QUESTIONERS = [
     ]
   }
 ];
+
+function parseCSV(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else {
+      if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        row.push(field);
+        field = '';
+      } else if (ch === '\r' && next === '\n') {
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = '';
+        i++;
+      } else if (ch === '\n' || ch === '\r') {
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = '';
+      } else {
+        field += ch;
+      }
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}
+
+async function loadQuestionsFromCSV(csvPath = './data/questions.csv') {
+  try {
+    const res = await fetch(csvPath);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const csvText = await res.text();
+    const rows = parseCSV(csvText).filter((r) => r.length >= 12 && r[0].trim() !== '');
+    if (rows.length <= 1) return false;
+
+    const grouped = new Map();
+    QUESTIONERS.forEach((npc) => grouped.set(npc.id, []));
+
+    for (let i = 1; i < rows.length; i++) {
+      const [
+        npcIdRaw,
+        _subject,
+        prompt,
+        targetChar,
+        optionA,
+        optionB,
+        optionC,
+        optionD,
+        answerRaw,
+        hint1,
+        hint2,
+        explain
+      ] = rows[i].map((s) => s.trim());
+
+      const npcId = Number.parseInt(npcIdRaw, 10);
+      const answer = Number.parseInt(answerRaw, 10);
+      if (!grouped.has(npcId)) continue;
+
+      const qObj = {
+        prompt,
+        options: [optionA, optionB, optionC, optionD],
+        answer: Number.isNaN(answer) ? 0 : answer,
+        hints: [hint1, hint2].filter(Boolean),
+        explain
+      };
+      if (targetChar) qObj.targetChar = targetChar;
+      grouped.get(npcId).push(qObj);
+    }
+
+    QUESTIONERS.forEach((npc) => {
+      const list = grouped.get(npc.id);
+      if (Array.isArray(list) && list.length > 0) {
+        npc.questions = list;
+      }
+    });
+
+    console.log(`[CSV] 已從 ${csvPath} 載入 ${rows.length - 1} 題`);
+    return true;
+  } catch (err) {
+    console.warn(`[CSV] 無法讀取 ${csvPath}，將使用內建題庫備援：`, err);
+    return false;
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.QUESTIONERS = QUESTIONERS;
+  window.OUTFITS = OUTFITS;
+  window.loadQuestionsFromCSV = loadQuestionsFromCSV;
+}

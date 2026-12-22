@@ -214,20 +214,30 @@ function setup() {
   cnv.parent('p5-layer');
   if (cnv.elt) cnv.elt.style.touchAction = 'none';
   textAlign(CENTER, CENTER);
-  if (typeof window.rebalanceQuestionersAnswers === 'function' && Array.isArray(window.QUESTIONERS)) {
-    window.rebalanceQuestionersAnswers(window.QUESTIONERS);
-  }
+
   ThreeStage.init();
   ensureCabinsNoOverlap();
   ThreeStage.resetPlayerWorld();
   ThreeStage.setOutfit(selectedOutfit);
   injectIntroCards();
   setupIntroUI();
-  setupPracticeUI();
   setupTouchControls();
   setupKeyboard();
   drawAvatarPreview();
   syncP5PointerEvents();
+
+  const applyQuestionBank = () => {
+    if (typeof window.rebalanceQuestionersAnswers === 'function' && Array.isArray(window.QUESTIONERS)) {
+      window.rebalanceQuestionersAnswers(window.QUESTIONERS);
+    }
+    setupPracticeUI();
+  };
+
+  if (typeof window.loadQuestionsFromCSV === 'function') {
+    window.loadQuestionsFromCSV('./data/questions.csv').finally(applyQuestionBank);
+  } else {
+    applyQuestionBank();
+  }
 }
 
 function windowResized() { resizeCanvas(windowWidth, windowHeight); }
@@ -409,8 +419,8 @@ function setupPracticeUI() {
   if (titleEl) titleEl.textContent = '📖 自主練習（50 題：英文區 × 國文區）';
   listEl.className = 'practice-zones';
   listEl.innerHTML = '';
-  openBtn.addEventListener('click', () => { AudioEngine.sfxClick(); document.getElementById('practice-modal').classList.remove('hidden'); });
-  closeBtn.addEventListener('click', () => { AudioEngine.sfxClick(); document.getElementById('practice-modal').classList.add('hidden'); });
+  openBtn.onclick = () => { AudioEngine.sfxClick(); document.getElementById('practice-modal').classList.remove('hidden'); };
+  closeBtn.onclick = () => { AudioEngine.sfxClick(); document.getElementById('practice-modal').classList.add('hidden'); };
 
   const enZone = document.createElement('section'); enZone.className = 'practice-zone';
   enZone.innerHTML = '<h2 class="practice-zone-title en">🔤 英文區（25 題）</h2>';
@@ -527,14 +537,12 @@ function enterVortex2D() {
 
 function drawVortex2DBattle() {
   push();
-  // 2D 墨水漩渦結界背景
   fill(17, 12, 46, 242);
   rect(0, 0, width, height);
 
   const cx = width * 0.5;
   const cy = height * 0.46;
 
-  // 旋轉吸力漩渦
   push();
   translate(cx, cy);
   rotate(frameCount * 0.08);
@@ -548,7 +556,6 @@ function drawVortex2DBattle() {
   circle(0, 0, 66);
   pop();
 
-  // 玩家 2D 移動 + 向心吸力 + 震飛
   let mx = joyVec.x, my = joyVec.y;
   if (keysHeld['ArrowLeft'] || keyIsDown(LEFT_ARROW)) mx -= 1;
   if (keysHeld['ArrowRight'] || keyIsDown(RIGHT_ARROW)) mx += 1;
@@ -569,7 +576,6 @@ function drawVortex2DBattle() {
     vortex2D.playerX = constrain(vortex2D.playerX, 0.1, 0.9);
     vortex2D.playerY = constrain(vortex2D.playerY, 0.18, 0.88);
 
-    // 倒數計時（撐過也會噴出 +120 分）
     vortexFrames--;
     if (vortexFrames <= 0) {
       vortex2D.cleared = true;
@@ -578,7 +584,6 @@ function drawVortex2DBattle() {
       AudioEngine.sfxCorrect();
     }
 
-    // 生成紫球並往玩家吸去
     if (vortexOrbCooldown > 0) vortexOrbCooldown--;
     else {
       vortexOrbCooldown = 48;
@@ -595,7 +600,6 @@ function drawVortex2DBattle() {
   const px = width * vortex2D.playerX;
   const py = height * vortex2D.playerY;
 
-  // 玩家射擊魔彈打擊漩渦核心或紫球
   for (let i = vortex2D.shots.length - 1; i >= 0; i--) {
     const s = vortex2D.shots[i];
     s.x += s.vx; s.y += s.vy;
@@ -629,7 +633,6 @@ function drawVortex2DBattle() {
     }
   }
 
-  // 紫球吸向玩家：被吸中震飛並短暫模糊
   for (let i = vortex2D.orbs.length - 1; i >= 0; i--) {
     const orb = vortex2D.orbs[i];
     orb.life--;
@@ -657,7 +660,6 @@ function drawVortex2DBattle() {
     }
   }
 
-  // 粒子
   for (let i = vortex2D.particles.length - 1; i >= 0; i--) {
     const pt = vortex2D.particles[i];
     pt.x += pt.vx; pt.y += pt.vy; pt.life--;
@@ -665,7 +667,6 @@ function drawVortex2DBattle() {
     if (pt.life <= 0) vortex2D.particles.splice(i, 1);
   }
 
-  // 2D 玩家
   push();
   translate(px, py);
   fill(selectedOutfit.color); stroke('#fde047'); strokeWeight(3);
@@ -673,7 +674,6 @@ function drawVortex2DBattle() {
   fill('#fff1f2'); circle(0, -32, 28);
   pop();
 
-  // 頂部狀態列
   const secLeft = Math.max(0, Math.ceil(vortexFrames / 60));
   drawOutlinedText(
     `🌀 2D 墨水漩渦｜核心 HP ${Math.max(0, vortex2D.coreHP)}/${vortex2D.coreMaxHP}｜倒數 ${secLeft}s（撐過/擊散噴出 +120 分）`,
@@ -1219,8 +1219,16 @@ function restartGame() {
   activeSurpriseMode = 'NONE'; resonanceCardSlot = -1;
   vortexFrames = 0; vortexBlindFrames = 0; vortexOrbCooldown = 0; syncBlurClass();
 
-  if (typeof window.rebalanceQuestionersAnswers === 'function' && Array.isArray(window.QUESTIONERS)) {
-    window.rebalanceQuestionersAnswers(window.QUESTIONERS);
+  const rebalanceAndRefresh = () => {
+    if (typeof window.rebalanceQuestionersAnswers === 'function' && Array.isArray(window.QUESTIONERS)) {
+      window.rebalanceQuestionersAnswers(window.QUESTIONERS);
+    }
+    setupPracticeUI();
+  };
+  if (typeof window.loadQuestionsFromCSV === 'function') {
+    window.loadQuestionsFromCSV('./data/questions.csv').finally(rebalanceAndRefresh);
+  } else {
+    rebalanceAndRefresh();
   }
 
   ThreeStage.resetPlayerWorld();
